@@ -1,9 +1,9 @@
 // Receives bot updates and stores messages a creator sends/forwards to the bot
-// as pending imports. Only users in creator mode can import; everyone else gets
+// as pending imports. Also handles payments for paid courses (payments.ts). Only users in creator mode can import; everyone else gets
 // a short explanation in the chat.
 //
-// Replies are sent by returning a Bot API method in the webhook response body,
-// so this function never needs the bot token.
+// Replies are sent by returning a Bot API method in the webhook response body.
+// The bot token is only used (if set) to tell creators about new sales.
 //
 // Security: Telegram must be configured with a secret token
 //   setWebhook?url=...&secret_token=<TELEGRAM_WEBHOOK_SECRET>
@@ -12,6 +12,10 @@
 // key, so it must never be callable anonymously.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { corsHeaders, json } from "../_shared/telegram.ts";
+import {
+  handleCommand, handlePreCheckout, handleRefundedPayment, handleSuccessfulPayment,
+  type PaymentInfo, type PreCheckoutQuery,
+} from "./payments.ts";
 
 type MediaType = "video" | "pdf" | "text" | "link" | "image" | "file" | "audio";
 type FileKind = "photo" | "video" | "video_note" | "animation" | "document" | "audio" | "voice";
@@ -60,7 +64,9 @@ interface TgMessage {
   text?: string;
   caption?: string;
   chat?: { id?: number; type?: string };
-  from?: { id?: number; language_code?: string };
+  from?: { id?: number; first_name?: string; language_code?: string };
+  successful_payment?: PaymentInfo;
+  refunded_payment?: PaymentInfo;
   video?: TgFile;
   video_note?: TgFile;
   animation?: TgFile;
@@ -227,8 +233,17 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Unauthorized" }, 401);
   }
 
+  const db = () =>
+    createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
   try {
     const body = await req.json().catch(() => null);
+
+    // Paid courses: Telegram asks before taking the Stars (answer within 10 s).
+    if (body?.pre_checkout_query) {
+      return await handlePreCheckout(body.pre_checkout_query as PreCheckoutQuery, db());
+    }
+
     const message = body?.message as TgMessage | undefined;
     if (!message) return json({ ok: true, note: "No message in body" });
 
@@ -241,16 +256,25 @@ Deno.serve(async (req: Request) => {
     if (typeof chatId !== "number") return json({ ok: true, note: "No chat id" });
     const lang = pickLang(fromUser.language_code);
 
-    // Ignore bot commands such as /start.
+    // Payment results for paid courses.
+    if (message.successful_payment) {
+      return await handleSuccessfulPayment(message.successful_payment, { ...fromUser, id: fromUser.id }, chatId, db());
+    }
+    if (message.refunded_payment) {
+      return await handleRefundedPayment(message.refunded_payment, { ...fromUser, id: fromUser.id }, chatId, db());
+    }
+
+    // /terms, /paysupport and /support (required for selling); other commands
+    // such as /start are ignored.
     const text = message.text || message.caption || "";
-    if (text.startsWith("/")) return json({ ok: true, note: "Command ignored" });
+    if (text.startsWith("/")) {
+      return handleCommand(text, chatId, fromUser.language_code) ?? json({ ok: true, note: "Command ignored" });
+    }
 
     const telegramMessageId = message.message_id;
     if (typeof telegramMessageId !== "number") return json({ ok: true, note: "No message id" });
 
-    const supabase = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const supabase = db();
 
     const { data: dbUser } = await supabase
       .from("users")

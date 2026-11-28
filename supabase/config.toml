@@ -34,3 +34,6 @@ verify_jwt = true
 
 [functions.students-export]
 verify_jwt = true
+
+[functions.course-invoice]
+verify_jwt = true

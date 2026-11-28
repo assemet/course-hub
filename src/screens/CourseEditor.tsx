@@ -28,6 +28,7 @@ import { ThumbnailRefreshCard } from '@/components/ThumbnailRefreshCard';
 import { LessonThumb } from '@/components/LessonThumb';
 import { AnnouncementsCard } from '@/components/AnnouncementsCard';
 import { CertificateDesignPicker } from '@/components/CertificateDesignPicker';
+import { CoursePriceCard } from '@/components/CoursePriceCard';
 import { toCertificateDesign, type CertificateDesign } from '@/lib/certificateRender';
 import type { Course, ModuleWithLessons, Lesson, Resource, ResourceType } from '@/lib/types';
 
@@ -711,6 +712,10 @@ export function CourseEditor({
                   </button>
                 </div>
               </Card>
+            )}
+
+            {course && (
+              <CoursePriceCard course={course} onSaved={(price) => setCourse({ ...course, price_stars: price })} />
             )}
 
             {course && (

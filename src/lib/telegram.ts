@@ -44,6 +44,8 @@ interface TelegramWebApp {
   offEvent?: (event: string, handler: () => void) => void;
   /** Bot API 6.9+: asks the user to let the bot message them. */
   requestWriteAccess?: (callback?: (granted: boolean) => void) => void;
+  /** Bot API 6.1+: shows a payment form for an invoice link. */
+  openInvoice?: (url: string, callback?: (status: InvoiceStatus) => void) => void;
   HapticFeedback: {
     impactOccurred: (style: string) => void;
     notificationOccurred: (type: string) => void;
@@ -75,6 +77,21 @@ export function getTelegramUser(): TelegramUserData | null {
 }
 
 /** Raw signed initData string; must be verified server-side, never trusted as-is. */
+export type InvoiceStatus = 'paid' | 'cancelled' | 'failed' | 'pending';
+
+/** Opens Telegram's payment form; resolves with the result (null outside Telegram). */
+export function openInvoice(url: string): Promise<InvoiceStatus | null> {
+  const tg = getTelegramWebApp();
+  if (!tg?.openInvoice) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      tg.openInvoice!(url, (status) => resolve(status));
+    } catch {
+      resolve('failed');
+    }
+  });
+}
+
 export function getTelegramInitData(): string {
   return getTelegramWebApp()?.initData ?? '';
 }

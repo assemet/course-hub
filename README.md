@@ -276,6 +276,37 @@ and keeps them for the session.
 A `file_id` belongs to one bot: if you ever switch to a different bot token,
 re-import the posts.
 
+## Paid courses (Telegram Stars)
+
+A creator sets a price in Stars in the course settings. Students see the
+outline, agree to the purchase terms and pay in Telegram; the bot enrolls them
+once the payment arrives. Lessons, quizzes and flashcards of a paid course are
+readable only by its creator and enrolled students (students who joined while
+the course was free keep their access).
+
+- `course-invoice` creates the invoice link; `telegram-webhook` answers
+  `pre_checkout_query`, records `successful_payment` / `refunded_payment`, and
+  replies to `/terms`, `/paysupport` and `/support` (Telegram requires these
+  from sellers).
+- Every sale is stored in `course_purchases` with the platform fee
+  (`platform_fee_percent()`, 7%) and the creator's share for payouts.
+- Set the support contact shown by `/paysupport`:
+  `supabase secrets set PAYMENT_SUPPORT_CONTACT=@YourSupportUsername`
+- The webhook must receive `pre_checkout_query` updates. If you ever set
+  `allowed_updates` on the webhook, include `message` and `pre_checkout_query`.
+
+Refunds: call the Bot API with the charge id from `course_purchases`
+(the webhook then removes the student's access):
+
+```bash
+curl "https://api.telegram.org/bot<TOKEN>/refundStarPayment" \
+  -d "user_id=<student telegram_id>" \
+  -d "telegram_payment_charge_id=<telegram_payment_charge_id>"
+```
+
+If the refund message doesn't reach the webhook, run
+`select purchase_refunded('<telegram_payment_charge_id>');` in the SQL editor.
+
 ## Notes
 
 - `course_tracker_full_schema.sql` is an old all-in-one script with demo data and

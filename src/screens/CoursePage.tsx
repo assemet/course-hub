@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { ChevronDown, Check, BookOpen, FileText, Share2, Check as CheckIcon, Play, Trophy, Lock, ClipboardList, Award, Layers } from 'lucide-react';
 import { CourseCover } from '@/components/CourseCover';
 import { LatestAnnouncement } from '@/components/LatestAnnouncement';
+import { CoursePurchase } from '@/components/CoursePurchase';
+import { fetchCourseOutline, isPaid } from '@/lib/purchaseService';
 import { isRunningInTelegram, openTelegramLink } from '@/lib/telegram';
 import { Card } from '@/components/Card';
 import { ProgressBar } from '@/components/ProgressBar';
@@ -47,6 +49,7 @@ export function CoursePage({
   onOpenQuiz,
   onOpenCertificate,
   onOpenFlashcards,
+  onOpenTerms,
 }: {
   courseId: string;
   onBack: () => void;
@@ -55,6 +58,7 @@ export function CoursePage({
   onOpenCertificate: (courseId: string) => void;
   /** moduleId null = review every unlocked module */
   onOpenFlashcards: (courseId: string, moduleId: string | null) => void;
+  onOpenTerms: () => void;
 }) {
   const { user } = useUser();
   const { t } = useI18n();
@@ -69,6 +73,9 @@ export function CoursePage({
   const [linkCopied, setLinkCopied] = useState(false);
   const [quizStatus, setQuizStatus] = useState<Map<string, QuizStatus>>(new Map());
   const [cardStats, setCardStats] = useState<Map<string, ModuleFlashcardStats>>(new Map());
+  // Paid course the student hasn't bought: outline only, with the Buy box.
+  const [needsPurchase, setNeedsPurchase] = useState(false);
+  const [justBought, setJustBought] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -84,21 +91,29 @@ export function CoursePage({
       }
       setCourse(c);
 
-      const [mods, lp, existingEnrollment, quizzes, cards] = await Promise.all([
-        fetchModulesWithLessons(courseId),
-        fetchLessonProgress(user.id, courseId),
-        fetchEnrollment(user.id, courseId),
+      const existingEnrollment = await fetchEnrollment(user.id, courseId);
+      const mustBuy = isPaid(c) && !existingEnrollment && c.creator_id !== user.id;
+      setNeedsPurchase(mustBuy);
+
+      const [mods, lp, quizzes, cards] = await Promise.all([
+        mustBuy ? fetchCourseOutline(courseId) : fetchModulesWithLessons(courseId),
+        mustBuy ? Promise.resolve([] as LessonProgress[]) : fetchLessonProgress(user.id, courseId),
         // Optional: the course still works if quizzes can't be loaded.
-        fetchCourseQuizStatus(courseId).catch(() => new Map<string, QuizStatus>()),
-        fetchFlashcardStats(courseId).catch(() => new Map<string, ModuleFlashcardStats>()),
+        mustBuy
+          ? new Map<string, QuizStatus>()
+          : fetchCourseQuizStatus(courseId).catch(() => new Map<string, QuizStatus>()),
+        mustBuy
+          ? new Map<string, ModuleFlashcardStats>()
+          : fetchFlashcardStats(courseId).catch(() => new Map<string, ModuleFlashcardStats>()),
       ]);
       setQuizStatus(quizzes);
       setCardStats(cards);
 
-      // Creators previewing their own course shouldn't count as students.
+      // Creators previewing their own course shouldn't count as students;
+      // a paid course is joined by paying.
       const activeEnrollment =
         existingEnrollment ??
-        (c.creator_id === user.id ? null : await createEnrollment(user.id, courseId));
+        (c.creator_id === user.id || mustBuy ? null : await createEnrollment(user.id, courseId));
       setEnrollment(activeEnrollment);
 
       setModules(mods);
@@ -260,81 +275,102 @@ export function CoursePage({
               <span>{t('common.lessonsCount', { n: progress.total_lessons })}</span>
             </div>
           </div>
-          <div className="mt-4">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-sm font-medium text-slate-700">{t('course.overall')}</span>
-              <span className="text-sm font-bold text-blue-500">{progress.progress_percent}%</span>
-            </div>
-            <ProgressBar percent={progress.progress_percent} />
-          </div>
-
-          {/* The one obvious next step: a lesson, a quiz, or the certificate. */}
-          {nextStep?.kind === 'finished' && (
-            <div className="mt-4 rounded-xl bg-green-50 border border-green-200 p-3">
-              <div className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-full bg-green-500 flex items-center justify-center flex-shrink-0">
-                  <Trophy className="h-5 w-5 text-white" />
-                </div>
-                <p className="flex-1 text-sm font-semibold text-green-700">{t('course.finished')}</p>
+          {justBought && (
+            <p role="status" className="mt-4 rounded-xl bg-green-50 px-3 py-2.5 text-sm font-semibold text-green-700">
+              {t('buy.success')}
+            </p>
+          )}
+          {needsPurchase && user ? (
+            <CoursePurchase
+              courseId={course.id}
+              userId={user.id}
+              price={course.price_stars}
+              lessonCount={progress.total_lessons}
+              onPurchased={() => {
+                setJustBought(true);
+                load();
+              }}
+              onOpenTerms={onOpenTerms}
+            />
+          ) : (
+            <>
+            <div className="mt-4">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-sm font-medium text-slate-700">{t('course.overall')}</span>
+                <span className="text-sm font-bold text-blue-500">{progress.progress_percent}%</span>
               </div>
-              {enrollment && (
-                <button
-                  onClick={() => onOpenCertificate(courseId)}
-                  className="mt-3 w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 text-[#0B2463] text-sm font-semibold active:scale-[0.98] transition-all"
-                >
-                  <Award className="h-4 w-4" />
-                  {t('course.certificate')}
-                </button>
-              )}
-              <button
-                onClick={() => handleLessonClick(allLessonsOrdered[0].id)}
-                className="mt-2 w-full text-xs font-semibold text-green-700 underline-offset-2 hover:underline"
-              >
-                {t('course.reviewFromStart')}
-              </button>
+              <ProgressBar percent={progress.progress_percent} />
             </div>
-          )}
-          {nextStep?.kind === 'quiz' && (
-            <button
-              onClick={() => onOpenQuiz(courseId, nextStep.module.id)}
-              className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-amber-500 text-[#0B2463] text-sm font-semibold active:scale-[0.98] shadow-sm transition-all min-w-0"
-            >
-              <ClipboardList className="h-4 w-4 flex-shrink-0" />
-              <span className="truncate">
-                {t('course.takeQuiz')} <bdi>{nextStep.module.title}</bdi>
-              </span>
-            </button>
-          )}
-          {/* Flashcards across the course (only unlocked modules count). */}
-          {(() => {
-            const open = [...cardStats.values()].filter((s) => !locked.has(s.module_id));
-            const total = open.reduce((n, s) => n + s.total, 0);
-            const due = open.reduce((n, s) => n + s.due, 0);
-            if (total === 0) return null;
-            return (
+
+            {/* The one obvious next step: a lesson, a quiz, or the certificate. */}
+            {nextStep?.kind === 'finished' && (
+              <div className="mt-4 rounded-xl bg-green-50 border border-green-200 p-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-full bg-green-500 flex items-center justify-center flex-shrink-0">
+                    <Trophy className="h-5 w-5 text-white" />
+                  </div>
+                  <p className="flex-1 text-sm font-semibold text-green-700">{t('course.finished')}</p>
+                </div>
+                {enrollment && (
+                  <button
+                    onClick={() => onOpenCertificate(courseId)}
+                    className="mt-3 w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 text-[#0B2463] text-sm font-semibold active:scale-[0.98] transition-all"
+                  >
+                    <Award className="h-4 w-4" />
+                    {t('course.certificate')}
+                  </button>
+                )}
+                <button
+                  onClick={() => handleLessonClick(allLessonsOrdered[0].id)}
+                  className="mt-2 w-full text-xs font-semibold text-green-700 underline-offset-2 hover:underline"
+                >
+                  {t('course.reviewFromStart')}
+                </button>
+              </div>
+            )}
+            {nextStep?.kind === 'quiz' && (
               <button
-                onClick={() => onOpenFlashcards(courseId, null)}
-                className="mt-2 w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-purple-100 text-purple-700 text-sm font-semibold active:scale-[0.98] transition-all"
+                onClick={() => onOpenQuiz(courseId, nextStep.module.id)}
+                className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-amber-500 text-[#0B2463] text-sm font-semibold active:scale-[0.98] shadow-sm transition-all min-w-0"
               >
-                <Layers className="h-4 w-4" />
-                {due > 0 ? t('cards.reviewDue', { n: due }) : t('cards.reviewAll')}
-              </button>
-            );
-          })()}
-          {nextStep?.kind === 'lesson' && (
-            <button
-              onClick={() => handleLessonClick(nextStep.lesson.id)}
-              className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 active:scale-[0.98] shadow-sm transition-all min-w-0"
-            >
-              <Play className="h-4 w-4 fill-white flex-shrink-0" />
-              {nextStep.start ? (
-                t('course.start')
-              ) : (
+                <ClipboardList className="h-4 w-4 flex-shrink-0" />
                 <span className="truncate">
-                  {t('course.continue')} <bdi>{nextStep.lesson.title}</bdi>
+                  {t('course.takeQuiz')} <bdi>{nextStep.module.title}</bdi>
                 </span>
-              )}
-            </button>
+              </button>
+            )}
+            {/* Flashcards across the course (only unlocked modules count). */}
+            {(() => {
+              const open = [...cardStats.values()].filter((s) => !locked.has(s.module_id));
+              const total = open.reduce((n, s) => n + s.total, 0);
+              const due = open.reduce((n, s) => n + s.due, 0);
+              if (total === 0) return null;
+              return (
+                <button
+                  onClick={() => onOpenFlashcards(courseId, null)}
+                  className="mt-2 w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-purple-100 text-purple-700 text-sm font-semibold active:scale-[0.98] transition-all"
+                >
+                  <Layers className="h-4 w-4" />
+                  {due > 0 ? t('cards.reviewDue', { n: due }) : t('cards.reviewAll')}
+                </button>
+              );
+            })()}
+            {nextStep?.kind === 'lesson' && (
+              <button
+                onClick={() => handleLessonClick(nextStep.lesson.id)}
+                className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 active:scale-[0.98] shadow-sm transition-all min-w-0"
+              >
+                <Play className="h-4 w-4 fill-white flex-shrink-0" />
+                {nextStep.start ? (
+                  t('course.start')
+                ) : (
+                  <span className="truncate">
+                    {t('course.continue')} <bdi>{nextStep.lesson.title}</bdi>
+                  </span>
+                )}
+              </button>
+            )}
+            </>
           )}
         </Card>
 
@@ -344,7 +380,7 @@ export function CoursePage({
             const expanded = expandedModules.has(module.id);
             const moduleCompleted = module.lessons.filter((l) => completedSet.has(l.id)).length;
             const moduleTotal = module.lessons.length;
-            const isLocked = locked.has(module.id);
+            const isLocked = needsPurchase || locked.has(module.id);
             const quiz = quizStatus.get(module.id);
 
             return (
@@ -363,7 +399,11 @@ export function CoursePage({
                   <div className="flex-1 min-w-0">
                     <h3 dir="auto" className={`font-semibold truncate text-left rtl:text-right ${isLocked ? 'text-slate-500' : 'text-slate-900'}`}>{module.title}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {isLocked ? t('course.moduleLocked') : t('course.moduleProgress', { done: moduleCompleted, total: moduleTotal })}
+                      {needsPurchase
+                        ? `${t('common.lessonsCount', { n: moduleTotal })} · ${t('buy.forBuyers')}`
+                        : isLocked
+                          ? t('course.moduleLocked')
+                          : t('course.moduleProgress', { done: moduleCompleted, total: moduleTotal })}
                     </p>
                   </div>
                   <ChevronDown

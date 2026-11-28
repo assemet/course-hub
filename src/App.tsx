@@ -21,6 +21,7 @@ import { QuestionsInbox } from '@/screens/QuestionsInbox';
 import { QuizScreen } from '@/screens/QuizScreen';
 import { CertificateScreen } from '@/screens/CertificateScreen';
 import { VerifyCertificateScreen } from '@/screens/VerifyCertificateScreen';
+import { TermsScreen } from '@/screens/TermsScreen';
 import { FlashcardScreen } from '@/screens/FlashcardScreen';
 import { hideSplash } from '@/lib/splash';
 
@@ -35,6 +36,7 @@ type Screen =
   | { name: 'quiz'; courseId: string; moduleId: string }
   | { name: 'certificate'; courseId: string }
   | { name: 'verify-certificate'; code: string }
+  | { name: 'terms' }
   | { name: 'flashcards'; courseId: string; moduleId: string | null }
   | { name: 'course-editor'; courseId: string | null; isNew: boolean };
 
@@ -111,7 +113,14 @@ function AppContent() {
               onOpenQuiz={(courseId, moduleId) => pushScreen({ name: 'quiz', courseId, moduleId })}
               onOpenCertificate={(courseId) => pushScreen({ name: 'certificate', courseId })}
               onOpenFlashcards={(courseId, moduleId) => pushScreen({ name: 'flashcards', courseId, moduleId })}
+              onOpenTerms={() => pushScreen({ name: 'terms' })}
             />
+          </div>
+        );
+      case 'terms':
+        return (
+          <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
+            <TermsScreen onBack={popScreen} />
           </div>
         );
       case 'lesson':

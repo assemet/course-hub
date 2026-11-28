@@ -27,6 +27,8 @@ export interface Course {
   quiz_gating: boolean;
   /** Certificate template; see certificateRender.ts. */
   certificate_design: CertificateDesign;
+  /** 0 = free; otherwise the price in Telegram Stars (see purchaseService.ts). */
+  price_stars: number;
   created_at: string;
   updated_at: string;
 }
