@@ -29,6 +29,7 @@ import { LessonThumb } from '@/components/LessonThumb';
 import { AnnouncementsCard } from '@/components/AnnouncementsCard';
 import { CertificateDesignPicker } from '@/components/CertificateDesignPicker';
 import { CoursePriceCard } from '@/components/CoursePriceCard';
+import { CoverUploader } from '@/components/CoverUploader';
 import { toCertificateDesign, type CertificateDesign } from '@/lib/certificateRender';
 import type { Course, ModuleWithLessons, Lesson, Resource, ResourceType } from '@/lib/types';
 
@@ -55,7 +56,6 @@ export function CourseEditor({
   // Form states
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [coverUrl, setCoverUrl] = useState('');
   const [slug, setSlug] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -96,7 +96,6 @@ export function CourseEditor({
       setCourse(c);
       setTitle(c.title);
       setDescription(c.description ?? '');
-      setCoverUrl(c.cover_url ?? '');
       setSlug(c.slug ?? '');
 
       const [mods, quizzes, cards] = await Promise.all([
@@ -139,10 +138,6 @@ export function CourseEditor({
       setActionError(t('editor.slugInvalid'));
       return;
     }
-    if (coverUrl.trim() && !sanitizeUrl(coverUrl)) {
-      setActionError(t('editor.coverInvalid'));
-      return;
-    }
     try {
       setSaving(true);
       setActionError(null);
@@ -152,12 +147,11 @@ export function CourseEditor({
           .update({
             title: title.trim(),
             description: description.trim() || null,
-            cover_url: coverUrl.trim() || null,
             slug: cleanSlug || null,
           })
           .eq('id', course.id);
         if (updErr) throw updErr;
-        setCourse({ ...course, title: title.trim(), description: description.trim() || null, cover_url: coverUrl.trim() || null, slug: cleanSlug || null });
+        setCourse({ ...course, title: title.trim(), description: description.trim() || null, slug: cleanSlug || null });
       } else {
         const { data, error: insErr } = await supabase
           .from('courses')
@@ -165,7 +159,6 @@ export function CourseEditor({
             creator_id: user.id,
             title: title.trim(),
             description: description.trim() || null,
-            cover_url: coverUrl.trim() || null,
             slug: cleanSlug || null,
             status: 'draft',
           })
@@ -579,17 +572,11 @@ export function CourseEditor({
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
                 />
               </div>
-              <div>
-                <label className="text-sm font-medium text-slate-700 block mb-1.5">{t('editor.cover')}</label>
-                <input
-                  type="text"
-                  value={coverUrl}
-                  onChange={(e) => setCoverUrl(e.target.value)}
-                  placeholder="https://..."
-                  dir="ltr"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
+              {course ? (
+                <CoverUploader course={course} onChange={(url) => setCourse({ ...course, cover_url: url })} />
+              ) : (
+                <p className="text-xs text-slate-400">{t('cover.afterCreate')}</p>
+              )}
               <div>
                 <label className="text-sm font-medium text-slate-700 block mb-1.5">{t('editor.slug')}</label>
                 <input
