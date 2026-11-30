@@ -20,6 +20,7 @@ import type { Course } from '@/lib/types';
 const issueErrorKeys: Record<IssueError, TKey> = {
   lessons: 'cert.err.lessons',
   quizzes: 'cert.err.quizzes',
+  assignments: 'cert.err.assignments',
   name: 'cert.err.name',
   enroll: 'cert.err.enroll',
   other: 'cert.err.other',

@@ -16,7 +16,12 @@ export function buildCertificateVerifyLink(code: string): string {
   return `https://t.me/${BOT_USERNAME}/app?startapp=cert_${code}`;
 }
 
-export type DeepLinkTarget = { courseId: string } | { certificateCode: string } | { questionLessonId: string };
+export type DeepLinkTarget =
+  | { courseId: string }
+  | { certificateCode: string }
+  | { questionLessonId: string }
+  /** "asg": from a bot message about a new assignment answer; opens the review inbox. */
+  | { submissionsInbox: true };
 
 export function parseStartAppParam(startApp: string | null): DeepLinkTarget | null {
   if (!startApp) return null;
@@ -28,6 +33,7 @@ export function parseStartAppParam(startApp: string | null): DeepLinkTarget | nu
   // q_<lesson id>: from a bot message about a question; opens the lesson's questions.
   const question = startApp.match(/^q_([0-9a-fA-F-]{36})$/);
   if (question) return { questionLessonId: question[1].toLowerCase() };
+  if (startApp === 'asg') return { submissionsInbox: true };
   return null;
 }
 

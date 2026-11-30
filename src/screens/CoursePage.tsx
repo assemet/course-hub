@@ -1,9 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ChevronDown, Check, BookOpen, FileText, Share2, Check as CheckIcon, Play, Trophy, Lock, ClipboardList, Award, Layers } from 'lucide-react';
+import { ChevronDown, Check, BookOpen, FileText, Share2, Check as CheckIcon, Play, Trophy, Lock, ClipboardList, Award, Layers, NotebookPen } from 'lucide-react';
 import { CourseCover } from '@/components/CourseCover';
 import { LatestAnnouncement } from '@/components/LatestAnnouncement';
 import { CoursePurchase } from '@/components/CoursePurchase';
 import { fetchCourseOutline, isPaid } from '@/lib/purchaseService';
+import {
+  blockingAssignmentModules, fetchCourseAssignments, fetchMySubmissions, type Assignment, type Submission,
+} from '@/lib/assignmentService';
 import { isRunningInTelegram, openTelegramLink } from '@/lib/telegram';
 import { Card } from '@/components/Card';
 import { ProgressBar } from '@/components/ProgressBar';
@@ -50,6 +53,7 @@ export function CoursePage({
   onOpenCertificate,
   onOpenFlashcards,
   onOpenTerms,
+  onOpenAssignment,
 }: {
   courseId: string;
   onBack: () => void;
@@ -59,6 +63,7 @@ export function CoursePage({
   /** moduleId null = review every unlocked module */
   onOpenFlashcards: (courseId: string, moduleId: string | null) => void;
   onOpenTerms: () => void;
+  onOpenAssignment: (courseId: string, moduleId: string) => void;
 }) {
   const { user } = useUser();
   const { t } = useI18n();
@@ -76,6 +81,8 @@ export function CoursePage({
   // Paid course the student hasn't bought: outline only, with the Buy box.
   const [needsPurchase, setNeedsPurchase] = useState(false);
   const [justBought, setJustBought] = useState(false);
+  const [assignments, setAssignments] = useState<Map<string, Assignment>>(new Map());
+  const [mySubmissions, setMySubmissions] = useState<Map<string, Submission>>(new Map());
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -95,7 +102,7 @@ export function CoursePage({
       const mustBuy = isPaid(c) && !existingEnrollment && c.creator_id !== user.id;
       setNeedsPurchase(mustBuy);
 
-      const [mods, lp, quizzes, cards] = await Promise.all([
+      const [mods, lp, quizzes, cards, asg, subs] = await Promise.all([
         mustBuy ? fetchCourseOutline(courseId) : fetchModulesWithLessons(courseId),
         mustBuy ? Promise.resolve([] as LessonProgress[]) : fetchLessonProgress(user.id, courseId),
         // Optional: the course still works if quizzes can't be loaded.
@@ -105,9 +112,13 @@ export function CoursePage({
         mustBuy
           ? new Map<string, ModuleFlashcardStats>()
           : fetchFlashcardStats(courseId).catch(() => new Map<string, ModuleFlashcardStats>()),
+        mustBuy ? new Map<string, Assignment>() : fetchCourseAssignments(courseId).catch(() => new Map<string, Assignment>()),
+        mustBuy ? new Map<string, Submission>() : fetchMySubmissions(courseId, user.id).catch(() => new Map<string, Submission>()),
       ]);
       setQuizStatus(quizzes);
       setCardStats(cards);
+      setAssignments(asg);
+      setMySubmissions(subs);
 
       // Creators previewing their own course shouldn't count as students;
       // a paid course is joined by paying.
@@ -200,29 +211,36 @@ export function CoursePage({
   const lastLessonId = enrollment?.last_lesson_id ?? null;
 
   const allLessonsOrdered = getAllLessonsOrdered(modules);
-  const locked = lockedModuleIds(modules, quizStatus, course.quiz_gating);
-  // First module whose quiz is not passed yet (only quizzes with questions count).
-  const pendingQuizModule = modules.find((m) => {
+  const assignmentBlockers = blockingAssignmentModules(assignments, mySubmissions);
+  const locked = lockedModuleIds(modules, quizStatus, course.quiz_gating, assignmentBlockers);
+  // First module whose quiz isn't passed (only quizzes with questions count)
+  // or whose required assignment isn't accepted yet.
+  const pendingModule = modules.find((m) => {
     const st = quizStatus.get(m.id);
-    return hasQuiz(st) && !st.passed;
+    return (hasQuiz(st) && !st.passed) || assignmentBlockers.has(m.id);
   }) ?? null;
+  const pendingStep = (m: ModuleWithLessons): NextStep => {
+    const st = quizStatus.get(m.id);
+    return hasQuiz(st) && !st.passed ? { kind: 'quiz', module: m } : { kind: 'assignment', module: m };
+  };
   const allLessonsDone = progress.total_lessons > 0 && progress.completed_lessons >= progress.total_lessons;
 
   type NextStep =
     | { kind: 'lesson'; lesson: Lesson; start: boolean }
     | { kind: 'quiz'; module: ModuleWithLessons }
+    | { kind: 'assignment'; module: ModuleWithLessons }
     | { kind: 'finished' };
   const nextStep: NextStep | null = (() => {
     if (progress.total_lessons === 0) return null;
     if (allLessonsDone) {
-      return pendingQuizModule ? { kind: 'quiz', module: pendingQuizModule } : { kind: 'finished' };
+      return pendingModule ? pendingStep(pendingModule) : { kind: 'finished' };
     }
     const next = pickNextLesson(modules, completedSet, lastLessonId);
     if (!next) return null;
     const nextModule = modules.find((m) => m.lessons.some((l) => l.id === next.id));
-    // The next lesson is behind a quiz: take that quiz first.
-    if (nextModule && locked.has(nextModule.id) && pendingQuizModule) {
-      return { kind: 'quiz', module: pendingQuizModule };
+    // The next lesson is behind a quiz or an assignment: do that first.
+    if (nextModule && locked.has(nextModule.id) && pendingModule) {
+      return pendingStep(pendingModule);
     }
     return { kind: 'lesson', lesson: next, start: progress.completed_lessons === 0 && !lastLessonId };
   })();
@@ -339,6 +357,23 @@ export function CoursePage({
                 </span>
               </button>
             )}
+            {nextStep?.kind === 'assignment' && (() => {
+              const a = assignments.get(nextStep.module.id);
+              const waiting = a && mySubmissions.get(a.id)?.status === 'submitted';
+              return (
+                <button
+                  onClick={() => onOpenAssignment(courseId, nextStep.module.id)}
+                  className={`mt-4 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-semibold active:scale-[0.98] shadow-sm transition-all min-w-0 ${
+                    waiting ? 'bg-blue-50 text-blue-700' : 'bg-emerald-600 text-white'
+                  }`}
+                >
+                  <NotebookPen className="h-4 w-4 flex-shrink-0" />
+                  <span className="truncate">
+                    {waiting ? t('course.assignmentWaiting') : t('course.doAssignment')} <bdi>{nextStep.module.title}</bdi>
+                  </span>
+                </button>
+              );
+            })()}
             {/* Flashcards across the course (only unlocked modules count). */}
             {(() => {
               const open = [...cardStats.values()].filter((s) => !locked.has(s.module_id));
@@ -515,6 +550,48 @@ export function CoursePage({
                         )}
                       </button>
                     )}
+
+                    {/* Module assignment */}
+                    {(() => {
+                      const a = assignments.get(module.id);
+                      if (!a) return null;
+                      const sub = mySubmissions.get(a.id);
+                      return (
+                        <button
+                          onClick={() => onOpenAssignment(courseId, module.id)}
+                          disabled={isLocked}
+                          className="w-full flex items-center gap-3 px-4 py-3 border-t border-slate-100 text-start bg-emerald-50/60 enabled:hover:bg-emerald-50 disabled:opacity-50 transition-colors"
+                        >
+                          <div
+                            className={`h-7 w-7 rounded-full flex items-center justify-center flex-shrink-0 ${
+                              sub?.status === 'accepted' ? 'bg-green-500' : 'bg-emerald-100'
+                            }`}
+                          >
+                            {sub?.status === 'accepted' ? (
+                              <Check className="h-4 w-4 text-white" strokeWidth={3} />
+                            ) : (
+                              <NotebookPen className="h-3.5 w-3.5 text-emerald-700" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-emerald-800">{t('assign.title')}</p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {sub?.status === 'accepted'
+                                ? t('assign.status.accepted')
+                                : sub?.status === 'needs_revision'
+                                  ? t('assign.status.revision')
+                                  : sub?.status === 'submitted'
+                                    ? t('assign.status.waiting')
+                                    : a.required
+                                      ? t('assign.row.required')
+                                      : t('assign.row.optional')}
+                            </p>
+                          </div>
+                          {sub?.status === 'needs_revision' && <span className="h-2.5 w-2.5 rounded-full bg-amber-500 flex-shrink-0" aria-hidden="true" />}
+                          <ChevronDown className="h-4 w-4 text-slate-300 -rotate-90 rtl:rotate-90" />
+                        </button>
+                      );
+                    })()}
 
                     {/* Module quiz */}
                     {hasQuiz(quiz) && (

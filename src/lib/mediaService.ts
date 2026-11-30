@@ -99,7 +99,20 @@ export function needsThumbnail(lesson: { media_file_id: string | null; media_kin
   return !!lesson.media_file_id && !!lesson.media_kind && lesson.media_thumb_file_id === null;
 }
 
-export type ThumbSource = { lessonId: string } | { importId: string };
+export type ThumbSource =
+  | { lessonId: string }
+  | { importId: string }
+  /** A student's own upload (assignment picker). */
+  | { uploadId: string }
+  /** The file of an assignment answer. */
+  | { submissionId: string };
+
+function sourceParams(source: ThumbSource): { key: string; params: Record<string, string> } {
+  if ('lessonId' in source) return { key: `l:${source.lessonId}`, params: { lesson_id: source.lessonId } };
+  if ('importId' in source) return { key: `i:${source.importId}`, params: { import_id: source.importId } };
+  if ('uploadId' in source) return { key: `u:${source.uploadId}`, params: { upload_id: source.uploadId } };
+  return { key: `s:${source.submissionId}`, params: { submission_id: source.submissionId } };
+}
 
 // Object URLs live for the whole session, so lists don't refetch on revisit.
 const thumbCache = new Map<string, Promise<string | null>>();
@@ -122,12 +135,10 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
 
 /** Object URL of the preview image, or null if there is none. Cached per session. */
 export function loadThumbnail(source: ThumbSource): Promise<string | null> {
-  const key = 'lessonId' in source ? `l:${source.lessonId}` : `i:${source.importId}`;
+  const { key, params } = sourceParams(source);
   let pending = thumbCache.get(key);
   if (!pending) {
     pending = limited(async () => {
-      const params: Record<string, string> =
-        'lessonId' in source ? { lesson_id: source.lessonId } : { import_id: source.importId };
       const response = await callMediaFunction({ ...params, action: 'thumb' });
       if (!response.ok) return null;
       return URL.createObjectURL(await response.blob());
@@ -137,6 +148,43 @@ export function loadThumbnail(source: ThumbSource): Promise<string | null> {
     thumbCache.set(key, pending);
   }
   return pending;
+}
+
+// ---------------------------------------------------------------------------
+// Assignment files
+// ---------------------------------------------------------------------------
+
+const assignmentFileCache = new Map<string, Promise<string>>();
+
+/**
+ * Object URL of an image or audio answer (or upload), for <img>/<audio>.
+ * Cached per session; rejects with the server's error code (e.g. "too_big").
+ */
+export function loadAssignmentFile(source: { uploadId: string } | { submissionId: string }, version = ''): Promise<string> {
+  const { key, params } = sourceParams(source);
+  const cacheKey = `${key}:${version}`;
+  let pending = assignmentFileCache.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      const response = await callMediaFunction({ ...params, action: 'view' });
+      if (!response.ok) throw new Error(await errorCode(response));
+      return URL.createObjectURL(await response.blob());
+    })();
+    pending.catch(() => assignmentFileCache.delete(cacheKey));
+    assignmentFileCache.set(cacheKey, pending);
+  }
+  return pending;
+}
+
+/** Asks the bot to send an assignment answer's file to the caller's chat. */
+export async function sendSubmissionToChat(submissionId: string): Promise<SendResult> {
+  try {
+    const response = await callMediaFunction({ submission_id: submissionId, action: 'send' });
+    if (response.ok) return 'sent';
+    return (await errorCode(response)) === 'chat_unavailable' ? 'chat_unavailable' : 'failed';
+  } catch {
+    return 'failed';
+  }
 }
 
 /** 75 -> "1:15", 3723 -> "1:02:03" */

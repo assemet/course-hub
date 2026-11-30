@@ -37,3 +37,6 @@ verify_jwt = true
 
 [functions.course-invoice]
 verify_jwt = true
+
+[functions.assignment-notify]
+verify_jwt = true

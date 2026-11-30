@@ -22,6 +22,8 @@ import { QuizScreen } from '@/screens/QuizScreen';
 import { CertificateScreen } from '@/screens/CertificateScreen';
 import { VerifyCertificateScreen } from '@/screens/VerifyCertificateScreen';
 import { TermsScreen } from '@/screens/TermsScreen';
+import { AssignmentScreen } from '@/screens/AssignmentScreen';
+import { SubmissionsInbox } from '@/screens/SubmissionsInbox';
 import { FlashcardScreen } from '@/screens/FlashcardScreen';
 import { hideSplash } from '@/lib/splash';
 
@@ -37,6 +39,8 @@ type Screen =
   | { name: 'certificate'; courseId: string }
   | { name: 'verify-certificate'; code: string }
   | { name: 'terms' }
+  | { name: 'assignment'; courseId: string; moduleId: string }
+  | { name: 'submissions' }
   | { name: 'flashcards'; courseId: string; moduleId: string | null }
   | { name: 'course-editor'; courseId: string | null; isNew: boolean };
 
@@ -71,6 +75,8 @@ function AppContent() {
           { name: 'lesson', courseId, lessonId, focusQuestions: true },
         ]);
       });
+    } else if (target && 'submissionsInbox' in target) {
+      setScreenStack([{ name: 'submissions' }]);
     } else if (target) {
       setScreenStack([{ name: 'verify-certificate', code: target.certificateCode }]);
     }
@@ -114,7 +120,20 @@ function AppContent() {
               onOpenCertificate={(courseId) => pushScreen({ name: 'certificate', courseId })}
               onOpenFlashcards={(courseId, moduleId) => pushScreen({ name: 'flashcards', courseId, moduleId })}
               onOpenTerms={() => pushScreen({ name: 'terms' })}
+              onOpenAssignment={(courseId, moduleId) => pushScreen({ name: 'assignment', courseId, moduleId })}
             />
+          </div>
+        );
+      case 'assignment':
+        return (
+          <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
+            <AssignmentScreen courseId={currentScreen.courseId} moduleId={currentScreen.moduleId} onBack={popScreen} />
+          </div>
+        );
+      case 'submissions':
+        return (
+          <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
+            <SubmissionsInbox onBack={popScreen} />
           </div>
         );
       case 'terms':
@@ -239,6 +258,7 @@ function AppContent() {
             onOpenImports={() => pushScreen({ name: 'import-inbox' })}
             onOpenStudents={(courseId) => pushScreen({ name: 'course-students', courseId })}
             onOpenQuestions={() => pushScreen({ name: 'questions' })}
+            onOpenSubmissions={() => pushScreen({ name: 'submissions' })}
           />
         )}
       </div>

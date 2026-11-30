@@ -37,12 +37,13 @@ export async function fetchMyCertificate(userId: string, courseId: string): Prom
   return (data as Certificate | null) ?? null;
 }
 
-export type IssueError = 'lessons' | 'quizzes' | 'name' | 'enroll' | 'other';
+export type IssueError = 'lessons' | 'quizzes' | 'assignments' | 'name' | 'enroll' | 'other';
 
 /** Maps the database's English error messages to UI states. */
 export function classifyIssueError(message: string): IssueError {
   if (/every lesson/i.test(message)) return 'lessons';
   if (/quiz/i.test(message)) return 'quizzes';
+  if (/assignment/i.test(message)) return 'assignments';
   if (/name must be/i.test(message)) return 'name';
   if (/not enrolled/i.test(message)) return 'enroll';
   return 'other';

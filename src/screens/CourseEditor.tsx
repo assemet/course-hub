@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import {
   Plus, ChevronDown, ChevronUp, Trash2, Edit2,
   Save, X, Globe, GlobeLock, FileText, Link as LinkIcon, Download, Send,
-  BookOpen, ShieldCheck, ShieldOff, ClipboardList, Lock, LockOpen, Layers,
+  BookOpen, ShieldCheck, ShieldOff, ClipboardList, Lock, LockOpen, Layers, NotebookPen,
 } from 'lucide-react';
 import { Card } from '@/components/Card';
 import { LoadingScreen } from '@/components/Spinner';
@@ -20,6 +20,8 @@ import { useI18n, type TKey } from '@/lib/i18n';
 import { useBackButton } from '@/hooks/useBackButton';
 import { QuizEditor } from '@/components/QuizEditor';
 import { FlashcardEditor } from '@/components/FlashcardEditor';
+import { AssignmentEditor } from '@/components/AssignmentEditor';
+import { fetchAssignmentModuleIds } from '@/lib/assignmentService';
 import { fetchFlashcardStats, type ModuleFlashcardStats } from '@/lib/flashcardService';
 import { fetchCourseQuizStatus, type QuizStatus } from '@/lib/quizService';
 import { errorMessage } from '@/lib/errors';
@@ -66,6 +68,8 @@ export function CourseEditor({
   const [editingQuiz, setEditingQuiz] = useState<{ moduleId: string; title: string } | null>(null);
   const [quizStatus, setQuizStatus] = useState<Map<string, QuizStatus>>(new Map());
   const [editingCards, setEditingCards] = useState<{ moduleId: string; title: string } | null>(null);
+  const [editingAssignment, setEditingAssignment] = useState<{ moduleId: string; title: string } | null>(null);
+  const [assignmentModules, setAssignmentModules] = useState<Set<string>>(new Set());
   const [cardStats, setCardStats] = useState<Map<string, ModuleFlashcardStats>>(new Map());
   const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
 
@@ -210,6 +214,20 @@ export function CourseEditor({
       setActionError(errorMessage(err, t('editor.gatingFailed')));
     }
   };
+
+  const editedCourseId = course?.id ?? null;
+  const refreshAssignments = useCallback(async () => {
+    if (!editedCourseId) return;
+    try {
+      setAssignmentModules(await fetchAssignmentModuleIds(editedCourseId));
+    } catch {
+      // Labels only.
+    }
+  }, [editedCourseId]);
+
+  useEffect(() => {
+    refreshAssignments();
+  }, [refreshAssignments]);
 
   const refreshCardStats = async () => {
     if (!course) return;
@@ -909,6 +927,16 @@ export function CourseEditor({
                                 : t('editor.noQuiz')}
                             </span>
                           </button>
+                          <button
+                            onClick={() => setEditingAssignment({ moduleId: module.id, title: module.title })}
+                            className="w-full flex items-center gap-2 py-2 px-2 rounded-lg text-emerald-700 text-sm font-medium hover:bg-emerald-50 transition-colors"
+                          >
+                            <NotebookPen className="h-4 w-4" />
+                            <span className="flex-1 text-start">{t('assignEditor.title')}</span>
+                            <span className="text-xs font-normal text-slate-400">
+                              {assignmentModules.has(module.id) ? t('editor.hasAssignment') : t('editor.noQuiz')}
+                            </span>
+                          </button>
                         </div>
                       )}
                     </Card>
@@ -927,6 +955,17 @@ export function CourseEditor({
           onClose={() => {
             setEditingCards(null);
             refreshCardStats();
+          }}
+        />
+      )}
+
+      {editingAssignment && (
+        <AssignmentEditor
+          moduleId={editingAssignment.moduleId}
+          moduleTitle={editingAssignment.title}
+          onClose={() => {
+            setEditingAssignment(null);
+            refreshAssignments();
           }}
         />
       )}

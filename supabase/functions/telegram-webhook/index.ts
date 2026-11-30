@@ -1,6 +1,7 @@
 // Receives bot updates and stores messages a creator sends/forwards to the bot
-// as pending imports. Also handles payments for paid courses (payments.ts). Only users in creator mode can import; everyone else gets
-// a short explanation in the chat.
+// as pending imports. Only users in creator mode can import. Media a student
+// sends is kept as an upload they can attach to an assignment. Also handles
+// payments for paid courses (payments.ts).
 //
 // Replies are sent by returning a Bot API method in the webhook response body.
 // The bot token is only used (if set) to tell creators about new sales.
@@ -181,9 +182,13 @@ const replies = {
     ar: "افتح التطبيق المصغّر مرة واحدة على الأقل لتسجيل حسابك، ثم أعد توجيه الرسالة.",
     en: "Open the Mini App at least once to register, then forward the message again.",
   },
-  notCreator: {
-    ar: "استيراد الرسائل متاح لصنّاع المحتوى فقط. فعّل وضع صانع المحتوى من صفحة «حسابي» في التطبيق، ثم أعد توجيه الرسالة.",
-    en: "Importing is available to creators only. Switch to Creator mode from the Profile tab in the app, then forward the message again.",
+  studentText: {
+    ar: "لتسليم واجب: أرسل هنا تسجيلاً صوتياً أو صورة أو ملفاً، ثم افتح الواجب في التطبيق واختره. الإجابات المكتوبة تُكتب داخل التطبيق مباشرة.\n\nلاستيراد الدروس، فعّل وضع صانع المحتوى من صفحة «حسابي» في التطبيق.",
+    en: "To hand in an assignment, send a voice note, photo or file here, then open the assignment in the app and choose it. Written answers are typed in the app.\n\nTo import lessons, switch to Creator mode from the Profile tab in the app.",
+  },
+  studentUpload: {
+    ar: (label: string) => `✅ تم الاستلام (${label}).\nافتح الواجب في التطبيق واختره من «ملفاتك المرسلة».`,
+    en: (label: string) => `✅ Received (${label}).\nOpen the assignment in the app and choose it from "Files you sent".`,
   },
   imported: {
     ar: (title: string) => `✅ أُضيفت إلى صندوق الاستيراد: «${title}»\nافتح التطبيق لتحويلها إلى درس.`,
@@ -282,7 +287,29 @@ Deno.serve(async (req: Request) => {
       .eq("telegram_id", fromUser.id)
       .maybeSingle();
     if (!dbUser) return reply(chatId, replies.notRegistered[lang]);
-    if (dbUser.role !== "creator") return reply(chatId, replies.notCreator[lang]);
+    if (dbUser.role !== "creator") {
+      // Students: keep media so it can be attached to an assignment.
+      const attachment = detectAttachment(message);
+      if (!attachment) return reply(chatId, replies.studentText[lang]);
+      const { error: uploadErr } = await supabase.from("student_uploads").upsert(
+        {
+          user_id: dbUser.id,
+          telegram_message_id: telegramMessageId,
+          media_type: attachment.mediaType,
+          file_kind: attachment.file.kind,
+          file_id: attachment.file.fileId,
+          file_name: attachment.file.fileName,
+          file_mime_type: attachment.file.mimeType,
+          file_size: attachment.file.fileSize,
+          duration: attachment.file.duration,
+          thumb_file_id: attachment.file.thumbFileId,
+          caption: text ? text.slice(0, 1000) : null,
+        },
+        { onConflict: "user_id,telegram_message_id", ignoreDuplicates: true },
+      );
+      if (uploadErr) throw uploadErr;
+      return reply(chatId, replies.studentUpload[lang](fallbackTitles[lang][attachment.mediaType]));
+    }
 
     const { mediaType, mediaUrl, file } = detectMediaType(message, text);
     const parsedTitle = extractTitle(text, baseName(file?.fileName ?? null) ?? fallbackTitles[lang][mediaType]);

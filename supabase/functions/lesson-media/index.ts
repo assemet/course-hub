@@ -11,6 +11,9 @@
 //                   Works for any type and size, including videos, and for
 //                   files that came from private channels.
 //
+// Assignments: `submission_id` (the answer's file: view for images and audio,
+// thumb, send) and `upload_id` (a student's own upload: view, thumb).
+//
 // Who is asking comes from Telegram initData (verified with the bot token).
 // Whether they may see the lesson is decided by the database's own RLS: the
 // lesson is read with a short-lived JWT for that user, exactly as the app would
@@ -66,7 +69,12 @@ async function courseProtectsContent(client: SupabaseClient, moduleId: string): 
 const ACTIONS: Action[] = ["view", "thumb", "send"];
 
 /** Streams a Telegram file (<= 20 MB) back as an image response. */
-async function imageResponse(botToken: string, fileId: string, mimeType: string | null): Promise<Response> {
+function imageResponse(botToken: string, fileId: string, mimeType: string | null): Promise<Response> {
+  return fileResponse(botToken, fileId, mimeType?.startsWith("image/") ? mimeType : "image/jpeg");
+}
+
+/** Streams a Telegram file (<= 20 MB) back with the given content type. */
+async function fileResponse(botToken: string, fileId: string, contentType: string): Promise<Response> {
   const fileInfo = await botApi(botToken, "getFile", { file_id: fileId });
   const filePath = fileInfo.result?.file_path as string | undefined;
   // "file is too big" is the usual reason; the client falls back to "send".
@@ -82,10 +90,19 @@ async function imageResponse(botToken: string, fileId: string, mimeType: string 
     status: 200,
     headers: {
       ...corsHeaders,
-      "Content-Type": mimeType?.startsWith("image/") ? mimeType : "image/jpeg",
+      "Content-Type": contentType,
       "Cache-Control": "private, max-age=86400",
     },
   });
+}
+
+/** Inline view of an upload or answer: images and audio only. */
+function viewResponse(botToken: string, mediaType: string, fileId: string, mimeType: string | null): Promise<Response> {
+  if (mediaType === "image") return imageResponse(botToken, fileId, mimeType);
+  if (mediaType === "audio") {
+    return fileResponse(botToken, fileId, mimeType?.startsWith("audio/") ? mimeType : "audio/ogg");
+  }
+  return Promise.resolve(json({ error: "not_viewable" }, 400));
 }
 
 async function botApi(botToken: string, method: string, params: Record<string, unknown>) {
@@ -118,10 +135,13 @@ Deno.serve(async (req: Request) => {
     const lessonId = typeof body?.lesson_id === "string" ? body.lesson_id : "";
     const importId = typeof body?.import_id === "string" ? body.import_id : "";
     const questionId = typeof body?.question_id === "string" ? body.question_id : "";
+    const submissionId = typeof body?.submission_id === "string" ? body.submission_id : "";
+    const uploadId = typeof body?.upload_id === "string" ? body.upload_id : "";
     const action: Action | null = ACTIONS.includes(body?.action) ? body.action : null;
-    if (!action || (!lessonId && !importId && !questionId)) {
-      return json({ error: "lesson_id (or import_id, question_id) and action are required" }, 400);
+    if (!action || (!lessonId && !importId && !questionId && !submissionId && !uploadId)) {
+      return json({ error: "lesson_id (or import_id, question_id, submission_id, upload_id) and action are required" }, 400);
     }
+    if (uploadId && action === "send") return json({ error: "Uploads can only be previewed" }, 400);
     if (importId && action !== "thumb") return json({ error: "Only thumbnails are available for imports" }, 400);
     if (questionId && action !== "view") return json({ error: "Only pictures are available for questions" }, 400);
 
@@ -171,6 +191,47 @@ Deno.serve(async (req: Request) => {
       if (questionErr) throw questionErr;
       if (!question?.image_file_id) return json({ error: "not_found" }, 404);
       return await imageResponse(botToken, question.image_file_id, "image/jpeg");
+    }
+
+    // A student's own upload (assignment picker): RLS shows each student theirs.
+    if (uploadId) {
+      const { data: up, error: upErr } = await asUser
+        .from("student_uploads")
+        .select("media_type, file_id, file_mime_type, thumb_file_id")
+        .eq("id", uploadId)
+        .maybeSingle<{ media_type: string; file_id: string; file_mime_type: string | null; thumb_file_id: string | null }>();
+      if (upErr) throw upErr;
+      if (!up) return json({ error: "not_found" }, 404);
+      if (action === "thumb") {
+        if (!up.thumb_file_id) return json({ error: "not_found" }, 404);
+        return await imageResponse(botToken, up.thumb_file_id, "image/jpeg");
+      }
+      return await viewResponse(botToken, up.media_type, up.file_id, up.file_mime_type);
+    }
+
+    // An assignment answer: RLS lets the student who sent it and the course's
+    // creator read it.
+    if (submissionId) {
+      const { data: sub, error: subErr } = await asUser
+        .from("assignment_submissions")
+        .select("media_type, file_kind, file_id, file_mime_type, thumb_file_id")
+        .eq("id", submissionId)
+        .maybeSingle<{ media_type: string | null; file_kind: FileKind | null; file_id: string | null; file_mime_type: string | null; thumb_file_id: string | null }>();
+      if (subErr) throw subErr;
+      if (!sub?.file_id || !sub.file_kind || !sub.media_type) return json({ error: "not_found" }, 404);
+      if (action === "thumb") {
+        if (!sub.thumb_file_id) return json({ error: "not_found" }, 404);
+        return await imageResponse(botToken, sub.thumb_file_id, "image/jpeg");
+      }
+      if (action === "send") {
+        const [method, field] = SEND_METHOD[sub.file_kind];
+        const sent = await botApi(botToken, method, { chat_id: tgUser.id, [field]: sub.file_id });
+        if (sent.ok) return json({ sent: true });
+        if (sent.status === 403) return json({ error: "chat_unavailable" }, 409);
+        console.error("lesson-media submission send failed:", sent.status, sent.description);
+        return json({ error: "file_unavailable" }, 502);
+      }
+      return await viewResponse(botToken, sub.media_type, sub.file_id, sub.file_mime_type);
     }
 
     const { data: lesson, error: lessonErr } = await asUser

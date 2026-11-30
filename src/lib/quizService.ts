@@ -117,7 +117,9 @@ export function hasQuiz(status: QuizStatus | undefined): status is QuizStatus {
 export function lockedModuleIds(
   modules: ModuleWithLessons[],
   statuses: Map<string, QuizStatus>,
-  gating: boolean
+  gating: boolean,
+  /** Modules whose required assignment isn't accepted yet: they block the next ones too. */
+  otherBlockers: Set<string> = new Set()
 ): Set<string> {
   const locked = new Set<string>();
   if (!gating) return locked;
@@ -125,7 +127,7 @@ export function lockedModuleIds(
   for (const m of modules) {
     if (blocked) locked.add(m.id);
     const s = statuses.get(m.id);
-    if (hasQuiz(s) && !s.passed) blocked = true;
+    if ((hasQuiz(s) && !s.passed) || otherBlockers.has(m.id)) blocked = true;
   }
   return locked;
 }

@@ -27,7 +27,7 @@ const tints: Record<ImportMediaType, string> = {
 function useLazyThumb(source: ThumbSource | null) {
   const ref = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState<string | null>(null);
-  const key = source ? ('lessonId' in source ? `l:${source.lessonId}` : `i:${source.importId}`) : null;
+  const key = source ? JSON.stringify(source) : null;
 
   useEffect(() => {
     setSrc(null);
