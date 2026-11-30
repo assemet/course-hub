@@ -23,7 +23,9 @@ import { CertificateScreen } from '@/screens/CertificateScreen';
 import { VerifyCertificateScreen } from '@/screens/VerifyCertificateScreen';
 import { TermsScreen } from '@/screens/TermsScreen';
 import { AssignmentScreen } from '@/screens/AssignmentScreen';
-import { SubmissionsInbox } from '@/screens/SubmissionsInbox';
+import { AssignmentsOverview } from '@/screens/AssignmentsOverview';
+import { AssignmentAnswers } from '@/screens/AssignmentAnswers';
+import type { AssignmentOverview } from '@/lib/assignmentService';
 import { FlashcardScreen } from '@/screens/FlashcardScreen';
 import { hideSplash } from '@/lib/splash';
 
@@ -41,6 +43,7 @@ type Screen =
   | { name: 'terms' }
   | { name: 'assignment'; courseId: string; moduleId: string }
   | { name: 'submissions' }
+  | { name: 'assignment-answers'; assignment: AssignmentOverview }
   | { name: 'flashcards'; courseId: string; moduleId: string | null }
   | { name: 'course-editor'; courseId: string | null; isNew: boolean };
 
@@ -133,7 +136,20 @@ function AppContent() {
       case 'submissions':
         return (
           <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
-            <SubmissionsInbox onBack={popScreen} />
+            <AssignmentsOverview
+              onBack={popScreen}
+              onOpenAssignment={(assignment) => pushScreen({ name: 'assignment-answers', assignment })}
+            />
+          </div>
+        );
+      case 'assignment-answers':
+        return (
+          <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
+            <AssignmentAnswers
+              key={currentScreen.assignment.assignment_id}
+              assignment={currentScreen.assignment}
+              onBack={popScreen}
+            />
           </div>
         );
       case 'terms':

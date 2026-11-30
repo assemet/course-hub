@@ -47,7 +47,7 @@ export interface StudentUpload extends AttachedFile {
   created_at: string;
 }
 
-/** A row of the creator's review queue. */
+/** An answer with the context shown when reviewing it. */
 export interface ReviewItem extends AttachedFile {
   id: string;
   assignment_id: string;
@@ -199,14 +199,63 @@ export async function fetchAssignmentModuleIds(courseId: string): Promise<Set<st
   return new Set((await fetchCourseAssignments(courseId)).keys());
 }
 
-export async function fetchReviewQueue(status: 'submitted' | 'all'): Promise<ReviewItem[]> {
-  const { data, error } = await supabase.rpc('creator_submissions', { p_status: status });
-  if (error) throw error;
-  return (data ?? []) as ReviewItem[];
+/** One assignment of the creator's courses with its answer counts. */
+export interface AssignmentOverview {
+  assignment_id: string;
+  module_id: string;
+  module_title: string;
+  course_id: string;
+  course_title: string;
+  required: boolean;
+  instructions: string;
+  waiting: number;
+  needs_revision: number;
+  accepted: number;
+  not_submitted: number;
+  oldest_waiting_at: string | null;
 }
 
+export async function fetchAssignmentOverview(): Promise<AssignmentOverview[]> {
+  const { data, error } = await supabase.rpc('creator_assignment_overview');
+  if (error) throw error;
+  return (data ?? []) as AssignmentOverview[];
+}
+
+/** Answers waiting for review across all the creator's courses (dashboard badge). */
 export async function countWaitingSubmissions(): Promise<number> {
-  return (await fetchReviewQueue('submitted')).length;
+  return (await fetchAssignmentOverview()).reduce((n, a) => n + a.waiting, 0);
+}
+
+export type AnswerFilter = 'submitted' | 'needs_revision' | 'accepted' | 'not_submitted';
+export const ANSWERS_PAGE = 30;
+
+/** A student who hasn't answered an assignment yet. */
+export interface MissingAnswer {
+  user_id: string;
+  student_name: string;
+  student_username: string | null;
+  enrolled_at: string;
+  last_activity_at: string | null;
+}
+
+export type AnswerRow = Omit<ReviewItem, 'course_title' | 'module_title' | 'instructions'>;
+
+/** One page of an assignment's answers with the given status (or students without one). */
+export async function fetchAssignmentAnswers(
+  assignmentId: string,
+  filter: AnswerFilter,
+  search: string,
+  offset: number
+): Promise<AnswerRow[] | MissingAnswer[]> {
+  const { data, error } = await supabase.rpc('creator_assignment_answers', {
+    p_assignment_id: assignmentId,
+    p_status: filter,
+    p_search: search.trim() || null,
+    p_offset: offset,
+    p_limit: ANSWERS_PAGE,
+  });
+  if (error) throw error;
+  return (data ?? []) as AnswerRow[] | MissingAnswer[];
 }
 
 export async function reviewSubmission(
