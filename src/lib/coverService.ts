@@ -14,7 +14,7 @@ export class CoverError extends Error {
   }
 }
 
-export function loadImage(file: File): Promise<HTMLImageElement> {
+function loadImage(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -30,7 +30,7 @@ export function loadImage(file: File): Promise<HTMLImageElement> {
   });
 }
 
-export function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
+function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 

@@ -950,7 +950,6 @@ export function CourseEditor({
 
       {editingCards && (
         <FlashcardEditor
-          courseId={course?.id ?? courseId ?? ''}
           moduleId={editingCards.moduleId}
           moduleTitle={editingCards.title}
           onClose={() => {

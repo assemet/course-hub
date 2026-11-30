@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { RotateCcw, Check, X, Layers, PartyPopper, Repeat } from 'lucide-react';
 import { Card } from '@/components/Card';
 import { AppHeader } from '@/components/AppHeader';
@@ -6,7 +6,6 @@ import { LoadingScreen } from '@/components/Spinner';
 import { ErrorState } from '@/components/StateViews';
 import { useI18n } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errors';
-import { useCardImageLinks } from '@/hooks/useCardImageLinks';
 import { hapticFeedback } from '@/lib/telegram';
 import { fetchCourseById, fetchModulesWithLessons } from '@/lib/courseService';
 import { fetchCourseQuizStatus, lockedModuleIds, type QuizStatus } from '@/lib/quizService';
@@ -14,17 +13,6 @@ import { fetchCards, fetchMyReviews, reviewCard, buildSession, type Flashcard, t
 import type { Course, ModuleWithLessons } from '@/lib/types';
 
 type Phase = 'study' | 'done' | 'nothing-due';
-
-/** A card's picture, with a placeholder of the same size while its link loads. */
-function CardPicture({ path, links }: { path: string | null; links: Map<string, string> }) {
-  if (!path) return null;
-  const url = links.get(path);
-  return url ? (
-    <img src={url} alt="" className="max-h-52 max-w-full rounded-2xl object-contain" />
-  ) : (
-    <div className="h-40 w-40 rounded-2xl bg-slate-100 animate-pulse" aria-hidden="true" />
-  );
-}
 
 export function FlashcardScreen({
   courseId,
@@ -94,16 +82,6 @@ export function FlashcardScreen({
   }, [load]);
 
   const current = queue[index];
-  const links = useCardImageLinks(useMemo(() => queue.flatMap((c) => [c.front_image, c.back_image]), [queue]));
-
-  // Have the next card's pictures ready before it shows.
-  useEffect(() => {
-    const next = queue[index + 1];
-    for (const path of [next?.front_image, next?.back_image]) {
-      const url = path && links.get(path);
-      if (url) new Image().src = url;
-    }
-  }, [queue, index, links]);
 
   const answer = (isKnown: boolean) => {
     if (!current) return;
@@ -182,7 +160,7 @@ export function FlashcardScreen({
               </div>
             </div>
 
-            {/* The card: tap to flip. Both faces share one grid cell, so the card is as tall as its taller face. */}
+            {/* The card: tap to flip */}
             <button
               key={`${current.id}-${index}`}
               onClick={() => setFlipped((f) => !f)}
@@ -190,26 +168,20 @@ export function FlashcardScreen({
               className="block w-full [perspective:1200px]"
             >
               <div
-                className={`grid w-full motion-safe:transition-transform motion-safe:duration-500 [transform-style:preserve-3d] ${
+                className={`relative min-h-[280px] w-full motion-safe:transition-transform motion-safe:duration-500 [transform-style:preserve-3d] ${
                   flipped ? '[transform:rotateY(180deg)]' : ''
                 }`}
               >
-                <div className="relative [grid-area:1/1] min-h-[280px] [backface-visibility:hidden] rounded-3xl bg-surface border border-slate-200 shadow-md flex flex-col items-center justify-center gap-4 px-6 pt-10 pb-12">
+                <div className="absolute inset-0 [backface-visibility:hidden] rounded-3xl bg-surface border border-slate-200 shadow-md flex flex-col items-center justify-center p-6">
                   <span className="absolute top-4 start-4 text-[11px] font-semibold text-slate-400">{t('cards.front')}</span>
-                  <CardPicture path={current.front_image} links={links} />
-                  {current.front && (
-                    <p dir="auto" className="text-2xl font-bold text-slate-900 text-center whitespace-pre-wrap break-words">{current.front}</p>
-                  )}
+                  <p dir="auto" className="text-2xl font-bold text-slate-900 text-center whitespace-pre-wrap break-words">{current.front}</p>
                   <span className="absolute bottom-4 text-xs text-slate-400 flex items-center gap-1">
                     <RotateCcw className="h-3 w-3" /> {t('cards.tapToFlip')}
                   </span>
                 </div>
-                <div className="relative [grid-area:1/1] min-h-[280px] [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-3xl bg-purple-50 border border-purple-200 shadow-md flex flex-col items-center justify-center gap-4 px-6 pt-10 pb-8">
+                <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-3xl bg-purple-50 border border-purple-200 shadow-md flex flex-col items-center justify-center p-6">
                   <span className="absolute top-4 start-4 text-[11px] font-semibold text-purple-600">{t('cards.back')}</span>
-                  <CardPicture path={current.back_image} links={links} />
-                  {current.back && (
-                    <p dir="auto" className="text-xl font-semibold text-slate-800 text-center whitespace-pre-wrap break-words">{current.back}</p>
-                  )}
+                  <p dir="auto" className="text-xl font-semibold text-slate-800 text-center whitespace-pre-wrap break-words">{current.back}</p>
                 </div>
               </div>
             </button>
