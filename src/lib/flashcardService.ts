@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { CoverError, MAX_SOURCE_BYTES, loadImage, toBlob } from './coverService';
 
 export interface Flashcard {
   id: string;
@@ -6,7 +7,13 @@ export interface Flashcard {
   position: number;
   front: string;
   back: string;
+  /** Storage paths in the `flashcard-images` bucket (migration 019). */
+  front_image: string | null;
+  back_image: string | null;
 }
+
+/** What the editor saves for one card. */
+export type CardContent = Pick<Flashcard, 'front' | 'back' | 'front_image' | 'back_image'>;
 
 /** The current student's Leitner state for one card (absent = never reviewed). */
 export interface FlashcardReview {
@@ -25,7 +32,7 @@ export interface ModuleFlashcardStats {
   next_due_at: string | null;
 }
 
-const CARD_COLUMNS = 'id, module_id, position, front, back';
+const CARD_COLUMNS = 'id, module_id, position, front, back, front_image, back_image';
 
 // ---------------------------------------------------------------------------
 // Student
@@ -94,22 +101,115 @@ export async function fetchModuleCards(moduleId: string): Promise<Flashcard[]> {
   return fetchCards([moduleId]);
 }
 
-export async function addCards(moduleId: string, startPosition: number, cards: Array<{ front: string; back: string }>): Promise<void> {
+export async function addCards(
+  moduleId: string,
+  startPosition: number,
+  cards: Array<{ front: string; back: string; front_image?: string | null; back_image?: string | null }>
+): Promise<void> {
   if (cards.length === 0) return;
-  const { error } = await supabase
-    .from('flashcards')
-    .insert(cards.map((c, i) => ({ module_id: moduleId, position: startPosition + i, front: c.front, back: c.back })));
+  const { error } = await supabase.from('flashcards').insert(
+    cards.map((c, i) => ({
+      module_id: moduleId,
+      position: startPosition + i,
+      front: c.front,
+      back: c.back,
+      front_image: c.front_image ?? null,
+      back_image: c.back_image ?? null,
+    }))
+  );
   if (error) throw error;
 }
 
-export async function updateCard(cardId: string, front: string, back: string): Promise<void> {
-  const { error } = await supabase.from('flashcards').update({ front, back }).eq('id', cardId);
+/** Saves a card and removes pictures it no longer uses. */
+export async function updateCard(card: Flashcard, content: CardContent): Promise<void> {
+  const { error } = await supabase.from('flashcards').update(content).eq('id', card.id);
   if (error) throw error;
+  await removeCardImages(
+    [card.front_image, card.back_image].filter((p) => p && p !== content.front_image && p !== content.back_image)
+  );
 }
 
-export async function deleteCard(cardId: string): Promise<void> {
-  const { error } = await supabase.from('flashcards').delete().eq('id', cardId);
+export async function deleteCard(card: Flashcard): Promise<void> {
+  const { error } = await supabase.from('flashcards').delete().eq('id', card.id);
   if (error) throw error;
+  await removeCardImages([card.front_image, card.back_image]);
+}
+
+// ---------------------------------------------------------------------------
+// Pictures (private bucket; viewers get short-lived links)
+// ---------------------------------------------------------------------------
+
+const IMAGE_BUCKET = 'flashcard-images';
+/** Longest side of a stored card picture. */
+export const CARD_IMAGE_SIZE = 1024;
+const LINK_SECONDS = 60 * 60;
+
+/** Scales a photo down (longest side 1024 px, never up) and compresses it. */
+export async function prepareCardImage(file: File): Promise<Blob> {
+  if (!file.type.startsWith('image/')) throw new CoverError('not_image');
+  if (file.size > MAX_SOURCE_BYTES) throw new CoverError('too_large');
+  const img = await loadImage(file);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) throw new CoverError('unreadable');
+  const scale = Math.min(1, CARD_IMAGE_SIZE / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new CoverError('unreadable');
+  // Transparent PNGs would turn black in JPEG; give them a white background.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const webp = await toBlob(canvas, 'image/webp', 0.82);
+  if (webp && webp.type === 'image/webp') return webp;
+  const jpeg = await toBlob(canvas, 'image/jpeg', 0.84);
+  if (!jpeg) throw new CoverError('unreadable');
+  return jpeg;
+}
+
+/** Uploads a prepared picture into the course's folder; returns its path. */
+export async function uploadCardImage(courseId: string, image: Blob): Promise<string> {
+  const path = `${courseId}/${crypto.randomUUID()}.${image.type === 'image/webp' ? 'webp' : 'jpg'}`;
+  const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, image, {
+    contentType: image.type,
+    cacheControl: '31536000',
+    upsert: false,
+  });
+  if (error) throw new CoverError('upload_failed');
+  return path;
+}
+
+/** Best effort: a leftover file only costs a little storage. */
+export async function removeCardImages(paths: Array<string | null | undefined>): Promise<void> {
+  const list = paths.filter((p): p is string => !!p);
+  links.forEach((_, p) => list.includes(p) && links.delete(p));
+  if (list.length) await supabase.storage.from(IMAGE_BUCKET).remove(list).catch(() => undefined);
+}
+
+const links = new Map<string, { url: string; until: number }>();
+
+/** Viewable links for card pictures, fetched in one request and reused while fresh. */
+export async function cardImageLinks(paths: Array<string | null | undefined>): Promise<Map<string, string>> {
+  const soon = Date.now() + 5 * 60 * 1000;
+  const wanted = [...new Set(paths.filter((p): p is string => !!p))];
+  const missing = wanted.filter((p) => (links.get(p)?.until ?? 0) < soon);
+  if (missing.length) {
+    const { data, error } = await supabase.storage.from(IMAGE_BUCKET).createSignedUrls(missing, LINK_SECONDS);
+    if (error) throw error;
+    const until = Date.now() + LINK_SECONDS * 1000;
+    for (const item of data ?? []) {
+      if (item.path && item.signedUrl) links.set(item.path, { url: item.signedUrl, until });
+    }
+  }
+  const out = new Map<string, string>();
+  for (const p of wanted) {
+    const link = links.get(p);
+    if (link) out.set(p, link.url);
+  }
+  return out;
 }
 
 /**
