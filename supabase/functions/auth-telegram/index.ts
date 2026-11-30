@@ -6,7 +6,7 @@
 //   TELEGRAM_BOT_TOKEN  - the bot token (never ship it to the browser)
 //   APP_JWT_SECRET      - the project's JWT secret (Settings > API > JWT Secret)
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, json, signJwt, verifyInitData } from "../_shared/telegram.ts";
+import { corsHeaders, getBotUsername, json, signJwt, verifyInitData } from "../_shared/telegram.ts";
 
 const TOKEN_TTL_SECONDS = 60 * 60;
 
@@ -73,7 +73,11 @@ Deno.serve(async (req: Request) => {
       TOKEN_TTL_SECONDS,
     );
 
-    return json({ token, expires_at: expiresAt, user });
+    // The app builds t.me links from this, so they always point at the bot
+    // whose token is configured here (no separate setting to keep in sync).
+    const botUsername = await getBotUsername(botToken);
+
+    return json({ token, expires_at: expiresAt, user, bot_username: botUsername });
   } catch (err) {
     console.error("auth-telegram error:", err);
     return json({ error: "Authentication failed" }, 500);

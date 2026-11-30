@@ -1,19 +1,26 @@
 import { getTelegramStartParam } from './telegram';
+import { getSessionBotUsername } from './session';
 
-// Set VITE_BOT_USERNAME (without @) to your bot's username.
-const BOT_USERNAME = (import.meta.env.VITE_BOT_USERNAME as string | undefined)?.replace(/^@/, '') || 'course_tracker_bot';
+/**
+ * The bot's username for t.me links. The backend reports it at sign-in (from
+ * the bot token), so links always point at the right bot. VITE_BOT_USERNAME is
+ * only a fallback for the moment before sign-in.
+ */
+function botUsername(): string {
+  return getSessionBotUsername() || (import.meta.env.VITE_BOT_USERNAME as string | undefined)?.replace(/^@/, '') || '';
+}
 
 /** Direct chat with the bot, where creators forward posts to import them. */
 export function buildBotChatLink(): string {
-  return `https://t.me/${BOT_USERNAME}`;
+  return `https://t.me/${botUsername()}`;
 }
 
 export function buildCourseDeepLink(courseId: string): string {
-  return `https://t.me/${BOT_USERNAME}/app?startapp=course_${courseId}`;
+  return `https://t.me/${botUsername()}/app?startapp=course_${courseId}`;
 }
 
 export function buildCertificateVerifyLink(code: string): string {
-  return `https://t.me/${BOT_USERNAME}/app?startapp=cert_${code}`;
+  return `https://t.me/${botUsername()}/app?startapp=cert_${code}`;
 }
 
 export type DeepLinkTarget =

@@ -11,6 +11,8 @@ interface Session {
   token: string;
   expiresAt: number; // unix seconds
   user: User;
+  /** Username of the bot behind the backend (from getMe), for t.me links. */
+  botUsername: string | null;
 }
 
 let session: Session | null = null;
@@ -31,7 +33,12 @@ async function requestSession(initData: string): Promise<Session> {
   if (!res.ok || !body.token || !body.user) {
     throw new Error(body.error || `Sign-in failed (${res.status})`);
   }
-  return { token: body.token, expiresAt: body.expires_at, user: body.user as User };
+  return {
+    token: body.token,
+    expiresAt: body.expires_at,
+    user: body.user as User,
+    botUsername: typeof body.bot_username === 'string' && body.bot_username ? body.bot_username : null,
+  };
 }
 
 /** Verifies the Telegram session server-side and stores the resulting JWT. */
@@ -51,6 +58,11 @@ export function signIn(): Promise<Session> {
       });
   }
   return inflight;
+}
+
+/** The bot's username as reported by the backend after sign-in, if known. */
+export function getSessionBotUsername(): string | null {
+  return session?.botUsername ?? null;
 }
 
 /** Returns a valid access token, renewing it when it is about to expire. */
