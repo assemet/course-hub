@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getTelegramUser } from './telegram';
 import en from '@/locales/en';
-import { LANGUAGES, isLang, type Lang } from '@/locales';
+import { LANGUAGES, isLang, langFromCode, type Lang } from '@/locales';
 import type { Dictionary, TKey } from '@/locales/types';
 import type { Vars } from '@/locales/plural';
 
@@ -60,9 +60,10 @@ function storeLang(lang: Lang): void {
 function detectLang(): Lang {
   const stored = readStoredLang();
   if (stored) return stored;
-  const code = getTelegramUser()?.language_code?.toLowerCase();
-  if (code && !code.startsWith('ar')) return 'en';
-  return 'ar';
+  const code = getTelegramUser()?.language_code;
+  // Arabic when Telegram doesn't say; English for languages the app doesn't have.
+  if (!code) return 'ar';
+  return langFromCode(code) ?? 'en';
 }
 
 function applyDocumentLang(lang: Lang): void {
@@ -127,8 +128,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         name in vars ? String(vars[name]) : `{${name}}`
       );
     };
-    // Latin digits read more naturally across the Arab world in a mixed UI.
-    const locale = lang === 'ar' ? 'ar-u-nu-latn' : 'en';
+    const locale = LANGUAGES[lang].locale;
     const formatDate = (iso: string) => new Date(iso).toLocaleDateString(locale);
     const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
     const formatRelative = (iso: string) => {

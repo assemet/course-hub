@@ -4,13 +4,11 @@ import { Card } from '@/components/Card';
 import { useUser } from '@/hooks/useUser';
 import { isRunningInTelegram } from '@/lib/telegram';
 import { useI18n, type Lang } from '@/lib/i18n';
+import { LANGUAGES } from '@/locales';
 import { useTheme, type ThemeMode } from '@/lib/theme';
 
 // Each language is shown in its own name, so it's recognizable whatever the current UI language.
-const LANGUAGES: Array<{ code: Lang; label: string }> = [
-  { code: 'ar', label: 'العربية' },
-  { code: 'en', label: 'English' },
-];
+const LANGUAGE_OPTIONS = (Object.keys(LANGUAGES) as Lang[]).map((code) => ({ code, label: LANGUAGES[code].name }));
 
 const THEME_MODES: ThemeMode[] = ['auto', 'light', 'dark'];
 
@@ -112,12 +110,18 @@ export function Profile() {
             <Languages className="h-5 w-5 text-blue-500" />
           </div>
           <p className="flex-1 text-sm font-semibold text-slate-900">{t('profile.language')}</p>
-          <Segmented
-            label={t('profile.language')}
+          <select
             value={lang}
-            onChange={setLang}
-            options={LANGUAGES.map((o) => ({ value: o.code, label: o.label }))}
-          />
+            onChange={(e) => setLang(e.target.value as Lang)}
+            aria-label={t('profile.language')}
+            className="flex-shrink-0 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            {LANGUAGE_OPTIONS.map((o) => (
+              <option key={o.code} value={o.code}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-purple-50 flex items-center justify-center flex-shrink-0">

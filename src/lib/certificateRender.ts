@@ -1,5 +1,7 @@
 import qrcode from 'qrcode-generator';
 import type { Lang } from './i18n';
+import { LANGUAGES } from '@/locales';
+import { latinPlural, ruPlural } from '@/locales/plural';
 
 /**
  * Certificate images, drawn on a canvas in the Mini App (browsers shape Arabic
@@ -82,10 +84,58 @@ const TEXT: Record<Lang, Strings> = {
     code: 'Verification code',
     scan: 'Scan to verify',
   },
+  ru: {
+    title: 'Сертификат об окончании',
+    eyebrow: 'ОФИЦИАЛЬНЫЙ ДОКУМЕНТ',
+    presented: 'Настоящий сертификат вручается',
+    forCourse: 'за успешное прохождение курса',
+    teacher: 'Преподаватель',
+    date: 'Дата выдачи',
+    lessonsLabel: 'Пройдено уроков',
+    lessons: (n) => ruPlural(n, 'урок', 'урока', 'уроков'),
+    code: 'Код проверки',
+    scan: 'Отсканируйте для проверки',
+  },
+  es: {
+    title: 'Certificado de finalización',
+    eyebrow: 'REGISTRO OFICIAL',
+    presented: 'Este certificado se otorga a',
+    forCourse: 'por completar con éxito el curso',
+    teacher: 'Profesor',
+    date: 'Fecha de emisión',
+    lessonsLabel: 'Lecciones completadas',
+    lessons: (n) => latinPlural('es', n, 'lección', 'lecciones'),
+    code: 'Código de verificación',
+    scan: 'Escanea para verificar',
+  },
+  pt: {
+    title: 'Certificado de conclusão',
+    eyebrow: 'REGISTRO OFICIAL',
+    presented: 'Este certificado é concedido a',
+    forCourse: 'por concluir com sucesso o curso',
+    teacher: 'Professor',
+    date: 'Data de emissão',
+    lessonsLabel: 'Aulas concluídas',
+    lessons: (n) => latinPlural('pt', n, 'aula', 'aulas'),
+    code: 'Código de verificação',
+    scan: 'Escaneie para verificar',
+  },
+  fr: {
+    title: 'Certificat de réussite',
+    eyebrow: 'DOCUMENT OFFICIEL',
+    presented: 'Ce certificat est décerné à',
+    forCourse: 'pour avoir suivi avec succès le cours',
+    teacher: 'Enseignant',
+    date: 'Date de délivrance',
+    lessonsLabel: 'Leçons terminées',
+    lessons: (n) => latinPlural('fr', n, 'leçon', 'leçons'),
+    code: 'Code de vérification',
+    scan: 'Scannez pour vérifier',
+  },
 };
 
 function formatDate(iso: string, lang: Lang): string {
-  return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn' : 'en-GB', {
+  return new Date(iso).toLocaleDateString(lang === 'en' ? 'en-GB' : LANGUAGES[lang].locale, {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

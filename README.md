@@ -57,7 +57,7 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 > If the bot token was ever deployed in a build that included `VITE_TELEGRAM_BOT_TOKEN`,
 > treat it as leaked: revoke it in @BotFather (`/revoke`) and set the new one as a secret.
 
-## Language (Arabic / English)
+## Languages (Arabic, English, Russian, Spanish, Portuguese, French)
 
 The UI texts live in `src/locales/`, one file per language: `en.ts` is the
 reference (every key is defined there first) and `ar.ts` must have exactly
@@ -67,7 +67,9 @@ when used) and formats texts and dates. To add a language: copy `en.ts`,
 translate the values, register it in `src/locales/index.ts`, then run
 `npm run i18n:check` to see what is missing or has wrong `{placeholders}`.
 The language is picked in this order: the user's choice in the Profile tab
-(saved in localStorage), then the Telegram client language, then Arabic.
+(saved in localStorage), then the Telegram client language (English when the
+app doesn't have it), then Arabic if Telegram gives none. Bot messages are
+still in Arabic or English only.
 Arabic switches the whole layout to RTL (`<html dir="rtl">`).
 
 To add or change text, add the key to **every** language file (`en.ts` first);
