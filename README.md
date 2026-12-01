@@ -59,13 +59,19 @@ curl "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 
 ## Language (Arabic / English)
 
-The UI is translated in `src/lib/i18n.tsx` (one dictionary per language).
+The UI texts live in `src/locales/`, one file per language: `en.ts` is the
+reference (every key is defined there first) and `ar.ts` must have exactly
+the same keys, or the build fails. `src/lib/i18n.tsx` only picks the
+language, loads its file (English is bundled; other languages are downloaded
+when used) and formats texts and dates. To add a language: copy `en.ts`,
+translate the values, register it in `src/locales/index.ts`, then run
+`npm run i18n:check` to see what is missing or has wrong `{placeholders}`.
 The language is picked in this order: the user's choice in the Profile tab
 (saved in localStorage), then the Telegram client language, then Arabic.
 Arabic switches the whole layout to RTL (`<html dir="rtl">`).
 
-To add or change text, add the key to **both** `en` and `ar`; TypeScript fails
-the build if a key is missing from the Arabic dictionary.
+To add or change text, add the key to **every** language file (`en.ts` first);
+TypeScript fails the build if a complete language is missing a key.
 
 ## Questions and announcements
 
