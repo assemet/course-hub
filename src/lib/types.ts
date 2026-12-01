@@ -137,6 +137,9 @@ export interface ImportedMessage {
   file_size: number | null;
   thumb_file_id: string | null;
   duration: number | null;
+  /** Channel the post came from (0 = sent to the bot); see migration 021. */
+  source_chat_id: number;
+  source_title: string | null;
   status: ImportStatus;
   created_at: string;
 }

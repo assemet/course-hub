@@ -1,5 +1,7 @@
 // Receives bot updates and stores messages a creator sends/forwards to the bot
-// as pending imports. Only users in creator mode can import. Media a student
+// as pending imports. Only users in creator mode can import. Creators can also
+// link a channel by adding the bot as its admin: new posts there are imported
+// the same way. Media a student
 // sends is kept as an upload they can attach to an assignment. Also handles
 // payments for paid courses (payments.ts).
 //
@@ -11,7 +13,7 @@
 // and every request is rejected unless it carries the same value in the
 // X-Telegram-Bot-Api-Secret-Token header. The function uses the service role
 // key, so it must never be callable anonymously.
-import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.57.4";
 import { corsHeaders, json } from "../_shared/telegram.ts";
 import {
   handleCommand, handlePreCheckout, handleRefundedPayment, handleSuccessfulPayment,
@@ -64,7 +66,7 @@ interface TgMessage {
   message_id?: number;
   text?: string;
   caption?: string;
-  chat?: { id?: number; type?: string };
+  chat?: { id?: number; type?: string; title?: string; username?: string };
   from?: { id?: number; first_name?: string; language_code?: string };
   successful_payment?: PaymentInfo;
   refunded_payment?: PaymentInfo;
@@ -80,6 +82,13 @@ interface TgMessage {
     message_id?: number;
     chat?: { username?: string };
   };
+}
+
+/** Bot's membership changed in a chat (added as admin of a channel, removed, ...). */
+interface TgChatMemberUpdated {
+  chat?: { id?: number; type?: string; title?: string; username?: string };
+  from?: { id?: number; language_code?: string };
+  new_chat_member?: { status?: string };
 }
 
 function firstUrl(text: string): string | null {
@@ -190,6 +199,18 @@ const replies = {
     ar: (label: string) => `✅ تم الاستلام (${label}).\nافتح الواجب في التطبيق واختره من «ملفاتك المرسلة».`,
     en: (label: string) => `✅ Received (${label}).\nOpen the assignment in the app and choose it from "Files you sent".`,
   },
+  channelLinked: {
+    ar: (name: string) => `✅ رُبطت قناة «${name}» بصندوق الاستيراد.\nكل ما تنشره فيها من الآن سيظهر في الصندوق تلقائياً.\nلا تحذف من القناة منشورات حوّلتها إلى دروس.`,
+    en: (name: string) => `✅ Channel "${name}" is linked to your Import Inbox.\nEverything you post there from now on will appear in the inbox.\nDon't delete posts you turned into lessons.`,
+  },
+  channelUnlinked: {
+    ar: (name: string) => `تم فك ربط قناة «${name}». لن تُستورد منشوراتها بعد الآن.`,
+    en: (name: string) => `Channel "${name}" is no longer linked. Its posts won't be imported.`,
+  },
+  channelNotCreator: {
+    ar: "لربط قناة: افتح التطبيق، وفعّل وضع صانع المحتوى من صفحة «حسابي»، ثم أزل البوت من مشرفي القناة وأضفه من جديد.",
+    en: "To link a channel: open the app, switch to Creator mode from the Profile tab, then remove the bot from the channel's admins and add it again.",
+  },
   imported: {
     ar: (title: string) => `✅ أُضيفت إلى صندوق الاستيراد: «${title}»\nافتح التطبيق لتحويلها إلى درس.`,
     en: (title: string) => `✅ Added to your Import Inbox: "${title}"\nOpen the app to turn it into a lesson.`,
@@ -222,6 +243,101 @@ function extractTitle(text: string, fallback: string): string {
   return line.length <= 100 ? line : line.substring(0, 100) + "...";
 }
 
+/** Bot added to / removed from a channel: link it to, or unlink it from, the creator who did it. */
+async function handleMembership(
+  update: TgChatMemberUpdated,
+  supabase: SupabaseClient,
+): Promise<Response> {
+  const chat = update.chat;
+  const fromId = update.from?.id;
+  if (chat?.type !== "channel" || typeof chat.id !== "number" || typeof fromId !== "number") {
+    return json({ ok: true, note: "Ignored membership change" });
+  }
+  const lang = pickLang(update.from?.language_code);
+  const name = chat.title ?? chat.username ?? String(chat.id);
+  const status = update.new_chat_member?.status;
+
+  if (status === "administrator") {
+    const { data: dbUser } = await supabase.from("users").select("id, role").eq("telegram_id", fromId).maybeSingle();
+    if (!dbUser || dbUser.role !== "creator") return reply(fromId, replies.channelNotCreator[lang]);
+    const { error } = await supabase.from("creator_channels").upsert(
+      { chat_id: chat.id, creator_id: dbUser.id, title: chat.title ?? null, username: chat.username ?? null, lang },
+      { onConflict: "chat_id" },
+    );
+    if (error) throw error;
+    return reply(fromId, replies.channelLinked[lang](name));
+  }
+
+  // No longer an admin (removed, or made a plain member): stop importing.
+  const { data: removed, error } = await supabase.from("creator_channels").delete().eq("chat_id", chat.id).select("chat_id");
+  if (error) throw error;
+  return removed?.length ? reply(fromId, replies.channelUnlinked[lang](name)) : json({ ok: true, note: "Channel was not linked" });
+}
+
+/** New or edited post in a linked channel: goes to the creator's Import Inbox (no reply). */
+async function handleChannelPost(
+  post: TgMessage,
+  edited: boolean,
+  supabase: SupabaseClient,
+): Promise<Response> {
+  const chatId = post.chat?.id;
+  const messageId = post.message_id;
+  if (typeof chatId !== "number" || typeof messageId !== "number") return json({ ok: true, note: "No chat" });
+
+  const { data: link } = await supabase
+    .from("creator_channels")
+    .select("creator_id, lang")
+    .eq("chat_id", chatId)
+    .maybeSingle();
+  if (!link) return json({ ok: true, note: "Channel not linked" });
+
+  const text = post.text || post.caption || "";
+  // Service posts (pinned message, new title, ...) have nothing to import.
+  if (!text.trim() && !detectAttachment(post)) return json({ ok: true, note: "Nothing to import" });
+
+  const lang: Lang = link.lang === "en" ? "en" : "ar";
+  const detected = detectMediaType(post, text);
+  const { mediaType, file } = detected;
+  // Public channel: link back to the post itself.
+  const mediaUrl = detected.mediaUrl ??
+    (post.chat?.username && (file || mediaType === "text") ? `https://t.me/${post.chat.username}/${messageId}` : null);
+  const parsedTitle = extractTitle(text, baseName(file?.fileName ?? null) ?? fallbackTitles[lang][mediaType]);
+  const fields = {
+    raw_content: text || null,
+    parsed_title: parsedTitle,
+    media_type: mediaType,
+    media_url: mediaUrl,
+    file_id: file?.fileId ?? null,
+    file_kind: file?.kind ?? null,
+    file_name: file?.fileName ?? null,
+    file_mime_type: file?.mimeType ?? null,
+    file_size: file?.fileSize ?? null,
+    thumb_file_id: file?.thumbFileId ?? null,
+    duration: file?.duration ?? null,
+    source_title: post.chat?.title ?? null,
+  };
+
+  if (edited) {
+    // Follow edits while the post still waits in the inbox; lessons made from it stay as they are.
+    const { error } = await supabase
+      .from("imported_messages")
+      .update(fields)
+      .eq("creator_id", link.creator_id)
+      .eq("source_chat_id", chatId)
+      .eq("telegram_message_id", messageId)
+      .eq("status", "pending");
+    if (error) throw error;
+    return json({ ok: true });
+  }
+
+  const { error } = await supabase.from("imported_messages").upsert(
+    { ...fields, creator_id: link.creator_id, source_chat_id: chatId, telegram_message_id: messageId, status: "pending" },
+    { onConflict: "creator_id,source_chat_id,telegram_message_id", ignoreDuplicates: true },
+  );
+  if (error) throw error;
+  return json({ ok: true });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -248,6 +364,11 @@ Deno.serve(async (req: Request) => {
     if (body?.pre_checkout_query) {
       return await handlePreCheckout(body.pre_checkout_query as PreCheckoutQuery, db());
     }
+
+    // Content channels.
+    if (body?.my_chat_member) return await handleMembership(body.my_chat_member as TgChatMemberUpdated, db());
+    if (body?.channel_post) return await handleChannelPost(body.channel_post as TgMessage, false, db());
+    if (body?.edited_channel_post) return await handleChannelPost(body.edited_channel_post as TgMessage, true, db());
 
     const message = body?.message as TgMessage | undefined;
     if (!message) return json({ ok: true, note: "No message in body" });
@@ -317,6 +438,7 @@ Deno.serve(async (req: Request) => {
     const { error: insertErr } = await supabase.from("imported_messages").upsert(
       {
         creator_id: dbUser.id,
+        source_chat_id: 0,
         telegram_message_id: telegramMessageId,
         raw_content: text || null,
         parsed_title: parsedTitle,
@@ -331,7 +453,7 @@ Deno.serve(async (req: Request) => {
         duration: file?.duration ?? null,
         status: "pending",
       },
-      { onConflict: "creator_id,telegram_message_id", ignoreDuplicates: true },
+      { onConflict: "creator_id,source_chat_id,telegram_message_id", ignoreDuplicates: true },
     );
     if (insertErr) throw insertErr;
 

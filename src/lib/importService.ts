@@ -89,3 +89,25 @@ export async function importMessageToLesson(
 
   await markImportAsImported(message.id);
 }
+
+/** A channel whose new posts are imported automatically (creator_channels, migration 021). */
+export interface LinkedChannel {
+  chat_id: number;
+  title: string | null;
+  username: string | null;
+  linked_at: string;
+}
+
+export async function fetchLinkedChannels(): Promise<LinkedChannel[]> {
+  const { data, error } = await supabase
+    .from('creator_channels')
+    .select('chat_id, title, username, linked_at')
+    .order('linked_at', { ascending: true });
+  if (error) throw error;
+  return data as LinkedChannel[];
+}
+
+export async function unlinkChannel(chatId: number): Promise<void> {
+  const { error } = await supabase.from('creator_channels').delete().eq('chat_id', chatId);
+  if (error) throw error;
+}

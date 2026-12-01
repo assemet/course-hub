@@ -15,6 +15,20 @@ export function buildBotChatLink(): string {
   return `https://t.me/${botUsername()}`;
 }
 
+/**
+ * Opens Telegram's "add this bot as an admin of a channel" picker. The bot
+ * only needs to be an admin to see new posts; it never posts there.
+ */
+export function buildAddToChannelLink(): string {
+  return `https://t.me/${botUsername()}?startchannel&admin=post_messages`;
+}
+
+/** The bot's @username, for instructions. */
+export function botHandle(): string {
+  const name = botUsername();
+  return name ? `@${name}` : '';
+}
+
 export function buildCourseDeepLink(courseId: string): string {
   return `https://t.me/${botUsername()}/app?startapp=course_${courseId}`;
 }

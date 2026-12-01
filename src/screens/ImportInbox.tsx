@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Inbox, Trash2, ArrowRight, RefreshCw, Send, BookOpen, CheckCircle2, Paperclip, ListChecks } from 'lucide-react';
 import { Card } from '@/components/Card';
+import { ChannelLinkCard } from '@/components/ChannelLinkCard';
 import { LoadingScreen } from '@/components/Spinner';
 import { ErrorState, EmptyState } from '@/components/StateViews';
 import { AppHeader } from '@/components/AppHeader';
@@ -185,15 +186,17 @@ export function ImportInbox({ onBack }: { onBack: () => void }) {
       />
 
       <div className="px-4 py-5 space-y-5 pb-24">
-        {/* Info banner */}
-        <Card className="p-4 bg-blue-50">
+        <ChannelLinkCard />
+
+        {/* Forwarding, for older posts */}
+        <Card className="p-4">
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-blue-500 flex items-center justify-center flex-shrink-0">
-              <Inbox className="h-5 w-5 text-white" />
+            <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center flex-shrink-0">
+              <Inbox className="h-5 w-5 text-slate-500" />
             </div>
             <div className="flex-1">
-              <p className="text-sm font-semibold text-blue-900">{t('inbox.banner.title')}</p>
-              <p className="text-xs text-blue-600 mt-0.5">{t('inbox.banner.body')}</p>
+              <p className="text-sm font-semibold text-slate-900">{t('inbox.banner.title')}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{t('inbox.banner.body')}</p>
               <button
                 onClick={() => openTelegramLink(buildBotChatLink())}
                 className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface text-blue-600 text-xs font-semibold border border-blue-200 active:scale-95 transition-all"
@@ -316,6 +319,9 @@ export function ImportInbox({ onBack }: { onBack: () => void }) {
                           {t(mediaLabelKeys[msg.media_type] ?? 'media.text')}
                         </span>
                         <span className="text-xs text-slate-400">{formatDate(msg.created_at)}</span>
+                        {msg.source_title && (
+                          <span dir="auto" className="text-xs text-slate-400 truncate">· {t('inbox.fromChannel', { name: msg.source_title })}</span>
+                        )}
                       </div>
                       <p dir="auto" className="text-sm font-semibold text-slate-900 line-clamp-2 text-left rtl:text-right">
                         {msg.parsed_title ?? t('common.untitled')}

@@ -261,6 +261,19 @@ videos and photos can't be forwarded or saved. Telegram limitation: on Android,
 protected PDFs and audio can still be saved to the device. If the setting
 can't be read, files are sent protected.
 
+**Content channel (automatic import).** In the Import Inbox, *Link a channel*
+opens Telegram's picker to add the bot as an admin of the creator's channel
+(private is fine; the bot never posts there). When the bot becomes an admin,
+`telegram-webhook` links the channel to whoever added it, if they are in
+creator mode, and tells them in the bot chat. From then on every new post in
+the channel lands in the inbox by itself (edits are followed while the post is
+still waiting). Removing the bot, or *Unlink* in the app, stops it. Bots can't
+read a channel's history, so older posts are still forwarded once. Telegram
+doesn't tell bots about deleted channel posts; lessons made from a deleted post
+keep using the bot's `file_id`, which normally keeps working, but creators are
+told not to delete them to be safe. Needs
+migration 021 and a redeploy of `telegram-webhook`.
+
 **Restricted channels.** Posts from a channel with "Restrict Saving Content"
 can't be forwarded, even by its owner. Either turn the restriction off for a
 moment, forward the posts to the bot, and turn it back on (the bot keeps its
@@ -293,7 +306,9 @@ the course was free keep their access).
 - Set the support contact shown by `/paysupport`:
   `supabase secrets set PAYMENT_SUPPORT_CONTACT=@YourSupportUsername`
 - The webhook must receive `pre_checkout_query` updates. If you ever set
-  `allowed_updates` on the webhook, include `message` and `pre_checkout_query`.
+  `allowed_updates` on the webhook, include `message`, `pre_checkout_query`,
+  `my_chat_member`, `channel_post` and `edited_channel_post` (the last three
+  are for content channels, below).
 
 Refunds: call the Bot API with the charge id from `course_purchases`
 (the webhook then removes the student's access):
