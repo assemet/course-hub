@@ -3,7 +3,7 @@
 // link a channel by adding the bot as its admin: new posts there are imported
 // the same way. Media a student
 // sends is kept as an upload they can attach to an assignment. Also handles
-// payments for paid courses (payments.ts).
+// payments for paid courses (payments.ts) and plan subscriptions (plans.ts).
 //
 // Replies are sent by returning a Bot API method in the webhook response body.
 // The bot token is only used (if set) to tell creators about new sales.
@@ -19,6 +19,7 @@ import {
   handleCommand, handlePreCheckout, handleRefundedPayment, handleSuccessfulPayment,
   type PaymentInfo, type PreCheckoutQuery,
 } from "./payments.ts";
+import { PLAN_PAYLOAD, handlePlanPayment, handlePlanPreCheckout, handlePlanRefund } from "./plans.ts";
 
 type MediaType = "video" | "pdf" | "text" | "link" | "image" | "file" | "audio";
 type FileKind = "photo" | "video" | "video_note" | "animation" | "document" | "audio" | "voice";
@@ -362,7 +363,10 @@ Deno.serve(async (req: Request) => {
 
     // Paid courses: Telegram asks before taking the Stars (answer within 10 s).
     if (body?.pre_checkout_query) {
-      return await handlePreCheckout(body.pre_checkout_query as PreCheckoutQuery, db());
+      const q = body.pre_checkout_query as PreCheckoutQuery;
+      const plan = PLAN_PAYLOAD.exec(q.invoice_payload ?? "");
+      if (plan) return await handlePlanPreCheckout(q, plan[1], db());
+      return await handlePreCheckout(q, db());
     }
 
     // Content channels.
@@ -383,6 +387,14 @@ Deno.serve(async (req: Request) => {
     const lang = pickLang(fromUser.language_code);
 
     // Payment results for paid courses.
+    // Plan subscriptions (creators) and course purchases (students).
+    const planPaid = PLAN_PAYLOAD.exec(message.successful_payment?.invoice_payload ?? "");
+    if (message.successful_payment && planPaid) {
+      return await handlePlanPayment(message.successful_payment, planPaid[1], { ...fromUser, id: fromUser.id }, chatId, db());
+    }
+    if (message.refunded_payment && PLAN_PAYLOAD.test(message.refunded_payment.invoice_payload ?? "")) {
+      return await handlePlanRefund(message.refunded_payment, { ...fromUser, id: fromUser.id }, chatId, db());
+    }
     if (message.successful_payment) {
       return await handleSuccessfulPayment(message.successful_payment, { ...fromUser, id: fromUser.id }, chatId, db());
     }

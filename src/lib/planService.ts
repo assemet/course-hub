@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { errorMessage } from './errors';
+import { getTelegramInitData, openInvoice } from './telegram';
 import type { TKey, Vars } from './i18n';
 
 /** Creator plans (migration 022). Students never pay the platform. */
@@ -20,6 +21,10 @@ export interface PlanUsage {
   plan: PlanId;
   subscribed_plan: PlanId;
   period_end: string | null;
+  /** Renews every month (migration 023); false after "Cancel renewal". */
+  auto_renew?: boolean;
+  /** Paid for in the app, so it can be cancelled there (not granted by hand). */
+  subscribed_in_app?: boolean;
   limits: PlanLimits;
   /** Students who joined or opened a lesson in the last 30 days, across all courses. */
   active_students: number;
@@ -100,4 +105,47 @@ export function describeError(err: unknown, t: (key: TKey, vars?: Vars) => strin
   const message = errorMessage(err, '');
   const key = PLAN_ERRORS[message];
   return key ? t(key) : errorMessage(err, fallback);
+}
+
+async function callPlanFunction(body: Record<string, unknown>): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  try {
+    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/plan-checkout`, {
+      method: 'POST',
+      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ init_data: getTelegramInitData(), ...body }),
+    });
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, data };
+  } catch {
+    return { ok: false, data: {} };
+  }
+}
+
+export type SubscribeResult = 'active' | 'pending' | 'cancelled' | 'already' | 'outside_telegram' | 'failed';
+
+/**
+ * Pays for a plan: opens Telegram's Stars subscription checkout, then waits
+ * (up to ~30 s) for the webhook to switch the plan on.
+ */
+export async function subscribeToPlan(plan: PlanId): Promise<SubscribeResult> {
+  const { ok, data } = await callPlanFunction({ action: 'checkout', plan });
+  if (!ok || typeof data.url !== 'string') return data.error === 'already_subscribed' ? 'already' : 'failed';
+  const status = await openInvoice(data.url);
+  if (status === null) return 'outside_telegram';
+  if (status === 'cancelled') return 'cancelled';
+  if (status !== 'paid' && status !== 'pending') return 'failed';
+  for (let i = 0; i < 15; i++) {
+    const usage = await refreshPlanUsage();
+    if (usage?.plan === plan && usage.subscribed_in_app) return 'active';
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return 'pending';
+}
+
+/** Stops (or restarts) the monthly renewal of the plan in force. */
+export async function setPlanRenewal(renew: boolean): Promise<boolean> {
+  const { ok } = await callPlanFunction({ action: renew ? 'resume' : 'cancel' });
+  if (ok) await refreshPlanUsage();
+  return ok;
 }

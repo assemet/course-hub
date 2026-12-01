@@ -306,9 +306,20 @@ in step):
 creator. At the student limit new students may still join for 7 days; then
 joining stops until the creator upgrades (enrolled students are never cut
 off). The dashboard shows usage; Dashboard → plan card → Plans lists them.
-Paying for a plan in the app is not built yet: grant one by hand (see the
-comment at the top of the migration). `course-announce` reads the daily
-announcement limit from the plan, so redeploy it after the migration.
+`course-announce` reads the daily announcement limit from the plan.
+
+**Paying for a plan** (migration 023): *Subscribe* on the Plans screen calls
+`plan-checkout`, which opens a Telegram Stars invoice that renews every 30
+days (payload `plan:<checkout id>`). `telegram-webhook` (`plans.ts`) records
+every payment, first and renewals, and moves the plan's end date forward;
+the bot confirms in the chat. *Cancel renewal* / *Renew again* use
+`editUserStarSubscription`; a cancelled plan runs to the end of the paid
+month, then 7 days of grace, then Free. Switching plans starts a new
+subscription and stops the old one renewing. A refund of the latest payment
+(`refundStarPayment` with its charge id from `plan_payments`) ends the plan
+at once. Plans can still be granted by hand (comment at the top of
+migration 022). Deploy: `supabase functions deploy plan-checkout` and
+`telegram-webhook`.
 
 ## Paid courses (Telegram Stars)
 

@@ -34,6 +34,10 @@ export interface PaymentInfo {
   total_amount: number;
   invoice_payload: string;
   telegram_payment_charge_id: string;
+  /** Subscriptions (plans): when the paid period ends, Unix time. */
+  subscription_expiration_date?: number;
+  is_recurring?: boolean;
+  is_first_recurring?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,14 +89,26 @@ const T = {
       "• الشراء يمنحك وصولاً شخصياً إلى الدورة داخل التطبيق، ولا يجوز مشاركته أو إعادة نشر محتواها.\n" +
       "• يمكنك طلب استرداد النجوم خلال 14 يوماً من الشراء إذا لم تستطع الوصول إلى الدورة أو لم تطابق وصفها، عبر الأمر /paysupport. عند الاسترداد يُلغى الوصول إلى الدورة.\n" +
       "• المدفوعات تتم بنجوم تيليغرام. دعم تيليغرام لا يستطيع المساعدة في المشتريات التي تتم عبر هذا البوت؛ تواصل معنا عبر /paysupport.\n" +
-      "• قد تتوقف دورة إذا حذفها مدرّسها؛ في هذه الحالة يمكنك طلب الاسترداد.",
+      "• قد تتوقف دورة إذا حذفها مدرّسها؛ في هذه الحالة يمكنك طلب الاسترداد.\n\n" +
+      "📄 اشتراك المدرّسين في الخطط\n\n" +
+      "• خطط Pro اشتراك شهري بالنجوم يتجدد تلقائياً كل 30 يوماً حتى تلغيه.\n" +
+      "• يمكنك إلغاء التجديد في أي وقت من «الخطط» في التطبيق أو من إعدادات تيليغرام؛ تبقى الخطة حتى نهاية الشهر المدفوع.\n" +
+      "• تغيير الخطة يبدأ فوراً باشتراك جديد، ويُلغى تجديد الخطة السابقة دون استرداد ما تبقى منها.\n" +
+      "• يمكنك طلب استرداد آخر دفعة خلال 7 أيام منها عبر /paysupport؛ عند الاسترداد تعود فوراً إلى الخطة المجانية.\n" +
+      "• لا تأخذ المنصة أي عمولة من مبيعاتك لطلابك.",
     en: () =>
       "📄 Purchase terms\n\n" +
       "• Courses are made by independent teachers; the platform sells access on their behalf for a share of the price.\n" +
       "• A purchase gives you personal access to the course in the app. Don't share your access or republish the content.\n" +
       "• You can ask for your Stars back within 14 days of buying if you can't access the course or it doesn't match its description, using /paysupport. A refund removes your access.\n" +
       "• Payments are made in Telegram Stars. Telegram support can't help with purchases made through this bot; contact us with /paysupport.\n" +
-      "• A course may stop being available if its teacher deletes it; you can then ask for a refund.",
+      "• A course may stop being available if its teacher deletes it; you can then ask for a refund.\n\n" +
+      "📄 Plans for teachers\n\n" +
+      "• Pro plans are a monthly Stars subscription that renews every 30 days until you cancel.\n" +
+      "• You can cancel renewal any time from Plans in the app or in Telegram's settings; the plan lasts until the end of the paid month.\n" +
+      "• Changing plan starts a new subscription at once and cancels the old one's renewal, without refunding what is left of it.\n" +
+      "• You can ask for your latest payment back within 7 days of it, using /paysupport; a refund moves you back to the Free plan at once.\n" +
+      "• The platform takes no commission on what your students pay you.",
   },
   paysupport: {
     ar: (contact: string) =>

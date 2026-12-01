@@ -40,3 +40,6 @@ verify_jwt = true
 
 [functions.assignment-notify]
 verify_jwt = true
+
+[functions.plan-checkout]
+verify_jwt = true

@@ -6,23 +6,27 @@ import { openTelegramLink } from '@/lib/telegram';
 import { buildBotChatLink } from '@/lib/deepLink';
 
 /** Same points as the bot's /terms reply (telegram-webhook/payments.ts). */
-const POINTS: TKey[] = ['terms.p1', 'terms.p2', 'terms.p3', 'terms.p4', 'terms.p5'];
+const POINTS: Record<'course' | 'plan', TKey[]> = {
+  course: ['terms.p1', 'terms.p2', 'terms.p3', 'terms.p4', 'terms.p5'],
+  plan: ['planTerms.p1', 'planTerms.p2', 'planTerms.p3', 'planTerms.p4', 'planTerms.p5'],
+};
 
-export function TermsScreen({ onBack }: { onBack: () => void }) {
+export function TermsScreen({ kind = 'course', onBack }: { kind?: 'course' | 'plan'; onBack: () => void }) {
   const { t } = useI18n();
+  const title = kind === 'plan' ? t('planTerms.title') : t('terms.title');
   return (
     <div className="min-h-screen bg-slate-50">
-      <AppHeader title={t('terms.title')} onBack={onBack} />
+      <AppHeader title={title} onBack={onBack} />
       <div className="px-4 py-5 space-y-4">
         <Card className="p-5">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center">
               <FileText className="h-5 w-5 text-blue-500" />
             </div>
-            <h1 className="text-lg font-bold text-slate-900">{t('terms.title')}</h1>
+            <h1 className="text-lg font-bold text-slate-900">{title}</h1>
           </div>
           <ol className="mt-4 space-y-3">
-            {POINTS.map((key, i) => (
+            {POINTS[kind].map((key, i) => (
               <li key={key} className="flex gap-3 text-sm leading-relaxed text-slate-700">
                 <span className="h-6 w-6 rounded-full bg-slate-100 text-xs font-bold text-slate-500 flex items-center justify-center flex-shrink-0">
                   {i + 1}

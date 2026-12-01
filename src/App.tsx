@@ -41,7 +41,7 @@ type Screen =
   | { name: 'quiz'; courseId: string; moduleId: string }
   | { name: 'certificate'; courseId: string }
   | { name: 'verify-certificate'; code: string }
-  | { name: 'terms' }
+  | { name: 'terms'; kind?: 'course' | 'plan' }
   | { name: 'assignment'; courseId: string; moduleId: string }
   | { name: 'submissions' }
   | { name: 'plans' }
@@ -138,7 +138,7 @@ function AppContent() {
       case 'plans':
         return (
           <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
-            <PlansScreen onBack={popScreen} />
+            <PlansScreen onBack={popScreen} onOpenTerms={() => pushScreen({ name: 'terms', kind: 'plan' })} />
           </div>
         );
       case 'submissions':
@@ -163,7 +163,7 @@ function AppContent() {
       case 'terms':
         return (
           <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
-            <TermsScreen onBack={popScreen} />
+            <TermsScreen kind={currentScreen.kind ?? 'course'} onBack={popScreen} />
           </div>
         );
       case 'lesson':
