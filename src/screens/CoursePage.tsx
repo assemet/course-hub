@@ -3,11 +3,12 @@ import { ChevronDown, Check, BookOpen, FileText, Share2, Check as CheckIcon, Pla
 import { CourseCover } from '@/components/CourseCover';
 import { LatestAnnouncement } from '@/components/LatestAnnouncement';
 import { CoursePurchase } from '@/components/CoursePurchase';
-import { fetchCourseOutline, hasPaidFor, isPaid } from '@/lib/purchaseService';
+import { STARS_SALES_ON, fetchCourseOutline, hasPaidFor, isPaid } from '@/lib/purchaseService';
 import {
   blockingAssignmentModules, fetchCourseAssignments, fetchMySubmissions, type Assignment, type Submission,
 } from '@/lib/assignmentService';
 import { hapticFeedback, isRunningInTelegram, openTelegramLink } from '@/lib/telegram';
+import { describeError } from '@/lib/planService';
 import { Card } from '@/components/Card';
 import { ProgressBar } from '@/components/ProgressBar';
 import { LoadingScreen } from '@/components/Spinner';
@@ -180,7 +181,7 @@ export function CoursePage({
       hapticFeedback('success');
       await load();
     } catch (err) {
-      setJoinError(errorMessage(err, t('course.err.join')));
+      setJoinError(describeError(err, t, t('course.err.join')));
     } finally {
       setJoining(false);
     }
@@ -363,6 +364,10 @@ export function CoursePage({
               </button>
               {joinError && <p role="alert" className="text-xs text-red-600">{joinError}</p>}
             </div>
+          ) : needsPurchase && !STARS_SALES_ON ? (
+            <p role="status" className="mt-4 rounded-xl bg-amber-50 px-3 py-3 text-sm font-semibold text-amber-900">
+              {t('course.notForSale')}
+            </p>
           ) : needsPurchase && user ? (
             <CoursePurchase
               courseId={course.id}

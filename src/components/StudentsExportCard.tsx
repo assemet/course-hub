@@ -5,6 +5,8 @@ import { useI18n } from '@/lib/i18n';
 import { exportStudentsToChat } from '@/lib/insightsService';
 import { hapticFeedback, openTelegramLink, requestBotWriteAccess } from '@/lib/telegram';
 import { buildBotChatLink } from '@/lib/deepLink';
+import { usePlanUsage } from '@/lib/planService';
+import { Lock } from 'lucide-react';
 
 type State = 'idle' | 'sending' | 'sent' | 'needs_access' | 'failed';
 
@@ -12,6 +14,9 @@ type State = 'idle' | 'sending' | 'sent' | 'needs_access' | 'failed';
 export function StudentsExportCard({ courseId }: { courseId: string }) {
   const { t } = useI18n();
   const [state, setState] = useState<State>('idle');
+  const plan = usePlanUsage();
+  // Pro feature (migration 022); without plan info, let the server decide.
+  const locked = plan ? !plan.limits.export : false;
 
   const handleExport = async () => {
     setState('sending');
@@ -36,7 +41,11 @@ export function StudentsExportCard({ courseId }: { courseId: string }) {
         </div>
       </div>
 
-      {state === 'sent' ? (
+      {locked ? (
+        <p className="mt-3 flex items-center gap-1.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-600">
+          <Lock className="h-3.5 w-3.5 flex-shrink-0" /> {t('plan.err.feature')}
+        </p>
+      ) : state === 'sent' ? (
         <div role="status" className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-green-50 px-3 py-2.5">
           <span className="flex items-center gap-1.5 text-sm font-medium text-green-700">
             <CheckCircle2 className="h-4 w-4 flex-shrink-0" /> {t('export.sent')}

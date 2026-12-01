@@ -10,6 +10,7 @@ import { CoursePage } from '@/screens/CoursePage';
 import { LessonPage } from '@/screens/LessonPage';
 import { Profile } from '@/screens/Profile';
 import { CreatorDashboard } from '@/screens/CreatorDashboard';
+import { PlansScreen } from '@/screens/PlansScreen';
 import { CourseEditor } from '@/screens/CourseEditor';
 import { ImportInbox } from '@/screens/ImportInbox';
 import { CourseStudents } from '@/screens/CourseStudents';
@@ -43,6 +44,7 @@ type Screen =
   | { name: 'terms' }
   | { name: 'assignment'; courseId: string; moduleId: string }
   | { name: 'submissions' }
+  | { name: 'plans' }
   | { name: 'assignment-answers'; assignment: AssignmentOverview }
   | { name: 'flashcards'; courseId: string; moduleId: string | null }
   | { name: 'course-editor'; courseId: string | null; isNew: boolean };
@@ -131,6 +133,12 @@ function AppContent() {
         return (
           <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
             <AssignmentScreen courseId={currentScreen.courseId} moduleId={currentScreen.moduleId} onBack={popScreen} />
+          </div>
+        );
+      case 'plans':
+        return (
+          <div className="min-h-screen bg-slate-50 max-w-lg mx-auto">
+            <PlansScreen onBack={popScreen} />
           </div>
         );
       case 'submissions':
@@ -275,6 +283,7 @@ function AppContent() {
             onOpenStudents={(courseId) => pushScreen({ name: 'course-students', courseId })}
             onOpenQuestions={() => pushScreen({ name: 'questions' })}
             onOpenSubmissions={() => pushScreen({ name: 'submissions' })}
+            onOpenPlans={() => pushScreen({ name: 'plans' })}
           />
         )}
       </div>

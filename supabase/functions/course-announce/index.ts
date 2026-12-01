@@ -1,7 +1,8 @@
 // course-announce: the creator sends one message to every enrolled student.
 //
 // Request: { init_data, course_id, text }. Only the course's creator, only for
-// a published course, at most MAX_PER_DAY announcements per course a day (many
+// a published course, at most the plan's announcements per course a day
+// (plan_announcements_per_day, migration 022; MAX_PER_DAY before it) (many
 // messages make students block the bot, which also stops reminders and lesson
 // files). The announcement is saved (students also see the latest one on the
 // course page), then sent in batches under Telegram's rate limit.
@@ -78,7 +79,10 @@ Deno.serve(async (req: Request) => {
       .select("id", { count: "exact", head: true })
       .eq("course_id", courseId)
       .gte("created_at", since);
-    if ((today ?? 0) >= MAX_PER_DAY) return json({ error: "daily_limit" }, 429);
+    // The creator's plan decides; MAX_PER_DAY if the plans migration isn't there yet.
+    const { data: planLimit } = await db.rpc("plan_announcements_per_day", { p_creator: me.id });
+    const perDay = typeof planLimit === "number" ? planLimit : MAX_PER_DAY;
+    if ((today ?? 0) >= perDay) return json({ error: "daily_limit" }, 429);
 
     const { data: enrolled, error: enrErr } = await db
       .from("enrollments")
@@ -129,7 +133,7 @@ Deno.serve(async (req: Request) => {
     }
 
     await db.from("course_announcements").update({ delivered }).eq("id", row.id);
-    return json({ id: row.id, recipients: recipients.length, delivered, remaining_today: MAX_PER_DAY - (today ?? 0) - 1 });
+    return json({ id: row.id, recipients: recipients.length, delivered, remaining_today: perDay - (today ?? 0) - 1 });
   } catch (err) {
     console.error("course-announce error:", err);
     return json({ error: "Failed to send the announcement" }, 500);

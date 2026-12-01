@@ -3,6 +3,8 @@ import { Plus, BookOpen, Users, Edit, Globe, GlobeLock, ArrowRight, FileText, In
 import { countWaitingSubmissions } from '@/lib/assignmentService';
 import { countUnansweredQuestions } from '@/lib/questionService';
 import { CourseCover } from '@/components/CourseCover';
+import { PlanUsageCard } from '@/components/PlanUsageCard';
+import { refreshPlanUsage } from '@/lib/planService';
 import { OnboardingChecklist } from '@/components/OnboardingChecklist';
 import { isOnboardingDismissed, dismissOnboarding } from '@/lib/onboarding';
 import { buildBotChatLink } from '@/lib/deepLink';
@@ -76,6 +78,7 @@ export function CreatorDashboard({
   onOpenStudents,
   onOpenQuestions,
   onOpenSubmissions,
+  onOpenPlans,
 }: {
   onEditCourse: (courseId: string) => void;
   onCreateCourse: () => void;
@@ -83,6 +86,7 @@ export function CreatorDashboard({
   onOpenStudents: (courseId: string) => void;
   onOpenQuestions: () => void;
   onOpenSubmissions: () => void;
+  onOpenPlans: () => void;
 }) {
   const { user } = useUser();
   const { t } = useI18n();
@@ -101,6 +105,7 @@ export function CreatorDashboard({
     try {
       setLoading(true);
       setError(null);
+      refreshPlanUsage();
       const [myCourses, pending] = await Promise.all([
         fetchCoursesByCreator(user.id),
         // The badge is a convenience; never fail the dashboard because of it.
@@ -315,6 +320,8 @@ export function CreatorDashboard({
           </div>
         </Card>
       )}
+
+      {courses.length > 0 && <PlanUsageCard onOpenPlans={onOpenPlans} />}
 
       {courses.length > 0 && (
         <Card className="p-4" onClick={onOpenSubmissions}>

@@ -289,7 +289,34 @@ and keeps them for the session.
 A `file_id` belongs to one bot: if you ever switch to a different bot token,
 re-import the posts.
 
+## Plans (creators)
+
+Creators pay a monthly plan; there is no commission (migration 022,
+`plan_limits()` in SQL and `PLANS` in `src/lib/planService.ts`, keep them
+in step):
+
+| Plan | Stars / month | Active students | Published courses | Paid courses, Excel export | Announcements / day |
+|---|---|---|---|---|---|
+| Free | 0 | 30 | 1 | no | 1 |
+| Pro 500 | 700 | 500 | unlimited | yes | 3 |
+| Pro 2,000 | 1,500 | 2,000 | unlimited | yes | 3 |
+| Pro Unlimited | 3,000 | unlimited | unlimited | yes | 5 |
+
+*Active* = joined or opened a lesson in the last 30 days, counted once per
+creator. At the student limit new students may still join for 7 days; then
+joining stops until the creator upgrades (enrolled students are never cut
+off). The dashboard shows usage; Dashboard → plan card → Plans lists them.
+Paying for a plan in the app is not built yet: grant one by hand (see the
+comment at the top of the migration). `course-announce` reads the daily
+announcement limit from the plan, so redeploy it after the migration.
+
 ## Paid courses (Telegram Stars)
+
+> **Off for now.** Selling through the platform bot is switched off
+> (`stars_sales_enabled()` in the database, `VITE_STARS_SALES` in the app);
+> creators sell their own way under the plans above. Students who bought
+> before keep access.
+
 
 A creator sets a price in Stars in the course settings. Students see the
 outline, agree to the purchase terms and pay in Telegram; the bot enrolls them

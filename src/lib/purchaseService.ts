@@ -9,6 +9,13 @@ export const DEFAULT_FEE_PERCENT = 7;
 /** Rough value of one Star to the seller, for "≈ $" hints only. */
 export const USD_PER_STAR = 0.013;
 
+/**
+ * Selling courses for Stars through the platform bot. Off: creators sell their
+ * own way (plans, migration 022); the database refuses new checkouts too.
+ * Set VITE_STARS_SALES=on (and stars_sales_enabled() in the database) to bring it back.
+ */
+export const STARS_SALES_ON = import.meta.env.VITE_STARS_SALES === 'on';
+
 export function isPaid(course: { price_stars?: number | null }): boolean {
   return (course.price_stars ?? 0) > 0;
 }

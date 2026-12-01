@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Megaphone, Send, Check } from 'lucide-react';
+import { usePlanUsage } from '@/lib/planService';
 import { Card } from '@/components/Card';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -36,7 +37,9 @@ export function AnnouncementsCard({ courseId, published }: { courseId: string; p
     load();
   }, [load]);
 
-  const left = Math.max(0, ANNOUNCEMENTS_PER_DAY - sentToday(history));
+  const plan = usePlanUsage();
+  const perDay = plan?.limits.announcements_per_day ?? ANNOUNCEMENTS_PER_DAY;
+  const left = Math.max(0, perDay - sentToday(history));
   const trimmed = text.trim();
 
   const send = async () => {
@@ -54,7 +57,7 @@ export function AnnouncementsCard({ courseId, published }: { courseId: string; p
     } else {
       setError(
         r.error === 'daily_limit'
-          ? t('announce.err.limit', { n: ANNOUNCEMENTS_PER_DAY })
+          ? t('announce.err.limit', { n: perDay })
           : r.error === 'not_published'
             ? t('announce.err.unpublished')
             : t('announce.err.failed')

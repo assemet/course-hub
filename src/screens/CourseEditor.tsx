@@ -31,6 +31,8 @@ import { LessonThumb } from '@/components/LessonThumb';
 import { AnnouncementsCard } from '@/components/AnnouncementsCard';
 import { CertificateDesignPicker } from '@/components/CertificateDesignPicker';
 import { CourseManageCard } from '@/components/CourseManageCard';
+import { describeError, refreshPlanUsage } from '@/lib/planService';
+import { STARS_SALES_ON } from '@/lib/purchaseService';
 import { CoursePriceCard } from '@/components/CoursePriceCard';
 import { CoverUploader } from '@/components/CoverUploader';
 import { toCertificateDesign, type CertificateDesign } from '@/lib/certificateRender';
@@ -196,9 +198,10 @@ export function CourseEditor({
         .eq('id', course.id);
       if (err) throw err;
       setCourse({ ...course, status: newStatus });
+      refreshPlanUsage();
       hapticFeedback('success');
     } catch (err) {
-      setActionError(errorMessage(err, t('editor.statusFailed')));
+      setActionError(describeError(err, t, t('editor.statusFailed')));
     }
   };
 
@@ -720,7 +723,8 @@ export function CourseEditor({
               </Card>
             )}
 
-            {course && (
+            {/* Stars sales are off; a course still priced from before can be made free here. */}
+            {course && (STARS_SALES_ON || course.price_stars > 0) && (
               <CoursePriceCard course={course} onSaved={(price) => setCourse({ ...course, price_stars: price })} />
             )}
 

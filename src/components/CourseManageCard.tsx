@@ -4,6 +4,7 @@ import { Card } from '@/components/Card';
 import { useI18n } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errors';
 import { hapticFeedback } from '@/lib/telegram';
+import { describeError, refreshPlanUsage } from '@/lib/planService';
 import {
   CourseHasStudentsError, countEnrollmentsForCourse, deleteCourse, setCourseArchived,
 } from '@/lib/courseService';
@@ -45,9 +46,10 @@ export function CourseManageCard({
       setBusy(true);
       setError(null);
       onArchivedChange(await setCourseArchived(course.id, !archived));
+      refreshPlanUsage();
       hapticFeedback('success');
     } catch (err) {
-      setError(errorMessage(err, t('manage.err.archive')));
+      setError(describeError(err, t, t('manage.err.archive')));
     } finally {
       setBusy(false);
     }
@@ -58,6 +60,7 @@ export function CourseManageCard({
       setBusy(true);
       setError(null);
       await deleteCourse(course.id);
+      refreshPlanUsage();
       hapticFeedback('success');
       onDeleted();
     } catch (err) {
