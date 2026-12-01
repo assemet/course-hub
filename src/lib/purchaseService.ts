@@ -35,6 +35,19 @@ export async function fetchFeePercent(creatorId: string): Promise<number> {
  * Modules and lesson titles of a course, for the page of a paid course the
  * student hasn't bought (its lessons themselves aren't readable yet).
  */
+/** True when the user has paid for the course (and so may re-join it for free). */
+export async function hasPaidFor(courseId: string, userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('course_purchases')
+    .select('id')
+    .eq('course_id', courseId)
+    .eq('buyer_id', userId)
+    .eq('status', 'paid')
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
 export async function fetchCourseOutline(courseId: string): Promise<ModuleWithLessons[]> {
   const { data, error } = await supabase.rpc('course_outline', { p_course_id: courseId });
   if (error) throw error;

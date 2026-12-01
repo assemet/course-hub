@@ -1,13 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ChevronDown, Check, BookOpen, FileText, Share2, Check as CheckIcon, Play, Trophy, Lock, ClipboardList, Award, Layers, NotebookPen } from 'lucide-react';
+import { ChevronDown, Check, BookOpen, FileText, Share2, Check as CheckIcon, Play, Trophy, Lock, ClipboardList, Award, Layers, NotebookPen, LogIn, LogOut } from 'lucide-react';
 import { CourseCover } from '@/components/CourseCover';
 import { LatestAnnouncement } from '@/components/LatestAnnouncement';
 import { CoursePurchase } from '@/components/CoursePurchase';
-import { fetchCourseOutline, isPaid } from '@/lib/purchaseService';
+import { fetchCourseOutline, hasPaidFor, isPaid } from '@/lib/purchaseService';
 import {
   blockingAssignmentModules, fetchCourseAssignments, fetchMySubmissions, type Assignment, type Submission,
 } from '@/lib/assignmentService';
-import { isRunningInTelegram, openTelegramLink } from '@/lib/telegram';
+import { hapticFeedback, isRunningInTelegram, openTelegramLink } from '@/lib/telegram';
 import { Card } from '@/components/Card';
 import { ProgressBar } from '@/components/ProgressBar';
 import { LoadingScreen } from '@/components/Spinner';
@@ -20,6 +20,7 @@ import {
   fetchLessonProgress,
   fetchEnrollment,
   createEnrollment,
+  leaveCourse,
   calculateProgress,
   updateLastLesson,
   fetchCreatorName,
@@ -82,6 +83,11 @@ export function CoursePage({
   const [needsPurchase, setNeedsPurchase] = useState(false);
   // Archived course the student isn't in: outline only, no way to join.
   const [closed, setClosed] = useState(false);
+  // Free course (or one bought before) the student isn't in: outline with a Join button.
+  const [canJoin, setCanJoin] = useState(false);
+  const [boughtBefore, setBoughtBefore] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [justBought, setJustBought] = useState(false);
   const [assignments, setAssignments] = useState<Map<string, Assignment>>(new Map());
   const [mySubmissions, setMySubmissions] = useState<Map<string, Submission>>(new Map());
@@ -102,12 +108,16 @@ export function CoursePage({
 
       const existingEnrollment = await fetchEnrollment(user.id, courseId);
       const outsider = !existingEnrollment && c.creator_id !== user.id;
-      const isClosed = outsider && !!c.archived_at;
-      const mustBuy = isPaid(c) && outsider && !isClosed;
+      // Bought before and left: re-joining is free, even once archived.
+      const bought = outsider && isPaid(c) ? await hasPaidFor(courseId, user.id).catch(() => false) : false;
+      const isClosed = outsider && !!c.archived_at && !bought;
+      const mustBuy = isPaid(c) && outsider && !bought && !isClosed;
       setNeedsPurchase(mustBuy);
       setClosed(isClosed);
-      // Outline only: titles of what's inside, no content.
-      const outlineOnly = mustBuy || isClosed;
+      setCanJoin(outsider && !isClosed && !mustBuy);
+      setBoughtBefore(bought);
+      // Not in the course: titles of what's inside, no content.
+      const outlineOnly = outsider;
 
       const [mods, lp, quizzes, cards, asg, subs] = await Promise.all([
         outlineOnly ? fetchCourseOutline(courseId) : fetchModulesWithLessons(courseId),
@@ -127,12 +137,8 @@ export function CoursePage({
       setAssignments(asg);
       setMySubmissions(subs);
 
-      // Creators previewing their own course shouldn't count as students;
-      // a paid course is joined by paying.
-      const activeEnrollment =
-        existingEnrollment ??
-        (c.creator_id === user.id || outlineOnly ? null : await createEnrollment(user.id, courseId));
-      setEnrollment(activeEnrollment);
+      // Students join with the Join button (or by paying); opening a course doesn't enroll.
+      setEnrollment(existingEnrollment);
 
       setModules(mods);
       setProgressList(lp);
@@ -163,6 +169,38 @@ export function CoursePage({
       }
       return next;
     });
+  };
+
+  const handleJoin = async () => {
+    if (!user) return;
+    try {
+      setJoining(true);
+      setJoinError(null);
+      await createEnrollment(user.id, courseId);
+      hapticFeedback('success');
+      await load();
+    } catch (err) {
+      setJoinError(errorMessage(err, t('course.err.join')));
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    if (!user || !course) return;
+    const warning = course.archived_at && !isPaid(course)
+      ? t('course.leaveConfirmArchived')
+      : isPaid(course)
+        ? t('course.leaveConfirmPaid')
+        : t('course.leaveConfirm');
+    if (!confirm(warning)) return;
+    try {
+      setJoinError(null);
+      await leaveCourse(user.id, courseId);
+      await load();
+    } catch (err) {
+      setJoinError(errorMessage(err, t('course.err.leave')));
+    }
   };
 
   const handleLessonClick = async (lessonId: string) => {
@@ -312,6 +350,19 @@ export function CoursePage({
             <p role="status" className="mt-4 rounded-xl bg-amber-50 px-3 py-3 text-sm font-semibold text-amber-900">
               {t('course.archivedClosed')}
             </p>
+          ) : canJoin ? (
+            <div className="mt-4 space-y-2">
+              {boughtBefore && <p className="text-xs text-slate-500">{t('course.boughtBefore')}</p>}
+              <button
+                onClick={handleJoin}
+                disabled={joining}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-blue-500 text-white text-sm font-semibold active:scale-[0.98] transition-all disabled:opacity-60"
+              >
+                <LogIn className="h-4 w-4 rtl:rotate-180" />
+                {joining ? t('course.joining') : t('course.join')}
+              </button>
+              {joinError && <p role="alert" className="text-xs text-red-600">{joinError}</p>}
+            </div>
           ) : needsPurchase && user ? (
             <CoursePurchase
               courseId={course.id}
@@ -429,7 +480,7 @@ export function CoursePage({
             const expanded = expandedModules.has(module.id);
             const moduleCompleted = module.lessons.filter((l) => completedSet.has(l.id)).length;
             const moduleTotal = module.lessons.length;
-            const isLocked = needsPurchase || closed || locked.has(module.id);
+            const isLocked = needsPurchase || closed || canJoin || locked.has(module.id);
             const quiz = quizStatus.get(module.id);
 
             return (
@@ -448,7 +499,7 @@ export function CoursePage({
                   <div className="flex-1 min-w-0">
                     <h3 dir="auto" className={`font-semibold truncate text-left rtl:text-right ${isLocked ? 'text-slate-500' : 'text-slate-900'}`}>{module.title}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {closed
+                      {closed || canJoin
                         ? t('common.lessonsCount', { n: moduleTotal })
                         : needsPurchase
                         ? `${t('common.lessonsCount', { n: moduleTotal })} · ${t('buy.forBuyers')}`
@@ -643,6 +694,17 @@ export function CoursePage({
           })}
         </div>
 
+        {enrollment && (
+          <div className="pt-2 text-center">
+            <button
+              onClick={handleLeave}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-red-500 hover:bg-red-50"
+            >
+              <LogOut className="h-4 w-4 rtl:rotate-180" /> {t('course.leave')}
+            </button>
+            {joinError && <p role="alert" className="mt-1 text-xs text-red-600">{joinError}</p>}
+          </div>
+        )}
       </div>
     </div>
   );

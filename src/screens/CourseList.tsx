@@ -12,7 +12,6 @@ import {
   fetchModulesWithLessons,
   fetchLessonProgress,
   calculateProgress,
-  createEnrollment,
 } from '@/lib/courseService';
 import { useI18n } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errors';
@@ -60,17 +59,8 @@ export function CourseList({ onOpenCourse }: { onOpenCourse: (courseId: string) 
     load();
   }, [load]);
 
-  const handleOpen = async (courseId: string) => {
-    if (!user) return;
-    if (!enrolledSet.has(courseId)) {
-      try {
-        await createEnrollment(user.id, courseId);
-      } catch {
-        // enrollment may already exist due to race
-      }
-    }
-    onOpenCourse(courseId);
-  };
+  // Opening a course shows it; joining happens on the course page.
+  const handleOpen = (courseId: string) => onOpenCourse(courseId);
 
   const visibleCourses = useMemo(
     () => courses.filter((c) => matchesSearch(query, [c.title, c.description])),

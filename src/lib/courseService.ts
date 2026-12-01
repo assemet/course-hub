@@ -118,6 +118,12 @@ export async function createEnrollment(userId: string, courseId: string): Promis
   return data as Enrollment;
 }
 
+/** Leaves a course. Progress, quiz results and certificates are kept for a return. */
+export async function leaveCourse(userId: string, courseId: string): Promise<void> {
+  const { error } = await supabase.from('enrollments').delete().eq('user_id', userId).eq('course_id', courseId);
+  if (error) throw error;
+}
+
 export async function fetchLessonProgress(userId: string, courseId: string): Promise<LessonProgress[]> {
   const { data, error } = await supabase
     .from('lesson_progress')
