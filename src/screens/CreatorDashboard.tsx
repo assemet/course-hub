@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, BookOpen, Users, Edit, Globe, GlobeLock, ArrowRight, FileText, Inbox, TrendingDown, MessageCircleQuestion, NotebookPen } from 'lucide-react';
+import { Plus, BookOpen, Users, Edit, Globe, GlobeLock, ArrowRight, FileText, Inbox, TrendingDown, MessageCircleQuestion, NotebookPen, Archive, ChevronDown } from 'lucide-react';
 import { countWaitingSubmissions } from '@/lib/assignmentService';
 import { countUnansweredQuestions } from '@/lib/questionService';
 import { CourseCover } from '@/components/CourseCover';
@@ -91,6 +91,7 @@ export function CreatorDashboard({
   const [waitingReviews, setWaitingReviews] = useState(0);
   const [onboardingDismissed, setOnboardingDismissed] = useState(isOnboardingDismissed);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
   const [stats, setStats] = useState<Record<string, CourseStats>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -149,6 +150,79 @@ export function CreatorDashboard({
     hasPublished: courses.some((c) => c.status === 'published' && (stats[c.id]?.lessonCount ?? 0) > 0),
   };
   const showOnboarding = !onboardingDismissed && !Object.values(onboarding).every(Boolean);
+  const activeCourses = courses.filter((c) => !c.archived_at);
+  const archivedCourses = courses.filter((c) => c.archived_at);
+
+  const renderCourse = (course: Course) => {
+    const s = stats[course.id];
+    const isPublished = course.status === 'published';
+    return (
+      <Card key={course.id} className="p-4" onClick={() => onEditCourse(course.id)}>
+        <div className="flex items-start gap-3">
+          <CourseCover course={course} className="h-16 w-16 rounded-[14px] flex-shrink-0" initialsClassName="text-lg" />
+          <div className="flex-1 min-w-0">
+            <h3 dir="auto" className="font-semibold text-slate-900 truncate text-left rtl:text-right">{course.title}</h3>
+            <p className="text-sm text-slate-500 mt-0.5 line-clamp-1">
+              {course.description ?? t('common.noDescription')}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+              <span className="flex items-center gap-1">
+                <FileText className="h-3.5 w-3.5" />
+                {t('common.modulesCount', { n: s?.moduleCount ?? 0 })}
+              </span>
+              <span className="flex items-center gap-1">
+                <FileText className="h-3.5 w-3.5" />
+                {t('common.lessonsCount', { n: s?.lessonCount ?? 0 })}
+              </span>
+              <span className="flex items-center gap-1">
+                <Users className="h-3.5 w-3.5" />
+                {t('common.studentsCount', { n: s?.studentCount ?? 0 })}
+              </span>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                  isPublished
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-amber-100 text-amber-900'
+                }`}
+              >
+                {isPublished ? (
+                  <><Globe className="h-3 w-3" /> {t('status.published')}</>
+                ) : (
+                  <><GlobeLock className="h-3 w-3" /> {t('status.draft')}</>
+                )}
+              </span>
+              {course.archived_at && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-slate-200 text-slate-700">
+                  <Archive className="h-3 w-3" /> {t('status.archived')}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <div className="px-2.5 py-1.5 rounded-lg text-slate-500 text-xs font-medium">
+              <Edit className="h-4 w-4" />
+            </div>
+            <ArrowRight className="h-4 w-4 text-slate-300 rtl:rotate-180" />
+          </div>
+        </div>
+        {/* The card itself opens the editor; this opens the students screen. */}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenStudents(course.id);
+          }}
+          className="mt-3 w-full flex items-center justify-center gap-1.5 pt-3 border-t border-slate-100 text-sm font-semibold text-blue-600 active:opacity-70"
+        >
+          <Users className="h-4 w-4" />
+          {t('dash.students')}
+          <span className="text-xs font-medium text-slate-400 tabular-nums">({s?.studentCount ?? 0})</span>
+        </button>
+      </Card>
+    );
+  };
+
 
   return (
     <div className="px-4 py-5 space-y-5">
@@ -299,70 +373,21 @@ export function CreatorDashboard({
         />
       ) : (
         <div className="space-y-3">
-          {courses.map((course) => {
-            const s = stats[course.id];
-            const isPublished = course.status === 'published';
-            return (
-              <Card key={course.id} className="p-4" onClick={() => onEditCourse(course.id)}>
-                <div className="flex items-start gap-3">
-                  <CourseCover course={course} className="h-16 w-16 rounded-[14px] flex-shrink-0" initialsClassName="text-lg" />
-                  <div className="flex-1 min-w-0">
-                    <h3 dir="auto" className="font-semibold text-slate-900 truncate text-left rtl:text-right">{course.title}</h3>
-                    <p className="text-sm text-slate-500 mt-0.5 line-clamp-1">
-                      {course.description ?? t('common.noDescription')}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                      <span className="flex items-center gap-1">
-                        <FileText className="h-3.5 w-3.5" />
-                        {t('common.modulesCount', { n: s?.moduleCount ?? 0 })}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <FileText className="h-3.5 w-3.5" />
-                        {t('common.lessonsCount', { n: s?.lessonCount ?? 0 })}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" />
-                        {t('common.studentsCount', { n: s?.studentCount ?? 0 })}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-                          isPublished
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-amber-100 text-amber-900'
-                        }`}
-                      >
-                        {isPublished ? (
-                          <><Globe className="h-3 w-3" /> {t('status.published')}</>
-                        ) : (
-                          <><GlobeLock className="h-3 w-3" /> {t('status.draft')}</>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    <div className="px-2.5 py-1.5 rounded-lg text-slate-500 text-xs font-medium">
-                      <Edit className="h-4 w-4" />
-                    </div>
-                    <ArrowRight className="h-4 w-4 text-slate-300 rtl:rotate-180" />
-                  </div>
-                </div>
-                {/* The card itself opens the editor; this opens the students screen. */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenStudents(course.id);
-                  }}
-                  className="mt-3 w-full flex items-center justify-center gap-1.5 pt-3 border-t border-slate-100 text-sm font-semibold text-blue-600 active:opacity-70"
-                >
-                  <Users className="h-4 w-4" />
-                  {t('dash.students')}
-                  <span className="text-xs font-medium text-slate-400 tabular-nums">({s?.studentCount ?? 0})</span>
-                </button>
-              </Card>
-            );
-          })}
+          {activeCourses.map(renderCourse)}
+          {archivedCourses.length > 0 && (
+            <>
+              <button
+                onClick={() => setShowArchived((s) => !s)}
+                aria-expanded={showArchived}
+                className="w-full flex items-center gap-2 pt-2 text-sm font-semibold text-slate-500"
+              >
+                <Archive className="h-4 w-4" />
+                {t('dash.archived', { n: archivedCourses.length })}
+                <ChevronDown className={`h-4 w-4 transition-transform ${showArchived ? 'rotate-180' : ''}`} />
+              </button>
+              {showArchived && <div className="space-y-3 opacity-80">{archivedCourses.map(renderCourse)}</div>}
+            </>
+          )}
         </div>
       )}
     </div>

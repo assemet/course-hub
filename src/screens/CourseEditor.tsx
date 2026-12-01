@@ -30,6 +30,7 @@ import { ThumbnailRefreshCard } from '@/components/ThumbnailRefreshCard';
 import { LessonThumb } from '@/components/LessonThumb';
 import { AnnouncementsCard } from '@/components/AnnouncementsCard';
 import { CertificateDesignPicker } from '@/components/CertificateDesignPicker';
+import { CourseManageCard } from '@/components/CourseManageCard';
 import { CoursePriceCard } from '@/components/CoursePriceCard';
 import { CoverUploader } from '@/components/CoverUploader';
 import { toCertificateDesign, type CertificateDesign } from '@/lib/certificateRender';
@@ -730,6 +731,14 @@ export function CourseEditor({
                 creatorName={user?.first_name ?? ''}
                 lessonCount={modules.reduce((n, m) => n + m.lessons.length, 0)}
                 onChange={handleCertificateDesign}
+              />
+            )}
+
+            {course && (
+              <CourseManageCard
+                course={course}
+                onArchivedChange={(archived_at) => setCourse({ ...course, archived_at })}
+                onDeleted={onBack}
               />
             )}
           </div>

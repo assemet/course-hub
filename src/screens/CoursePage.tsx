@@ -80,6 +80,8 @@ export function CoursePage({
   const [cardStats, setCardStats] = useState<Map<string, ModuleFlashcardStats>>(new Map());
   // Paid course the student hasn't bought: outline only, with the Buy box.
   const [needsPurchase, setNeedsPurchase] = useState(false);
+  // Archived course the student isn't in: outline only, no way to join.
+  const [closed, setClosed] = useState(false);
   const [justBought, setJustBought] = useState(false);
   const [assignments, setAssignments] = useState<Map<string, Assignment>>(new Map());
   const [mySubmissions, setMySubmissions] = useState<Map<string, Submission>>(new Map());
@@ -99,21 +101,26 @@ export function CoursePage({
       setCourse(c);
 
       const existingEnrollment = await fetchEnrollment(user.id, courseId);
-      const mustBuy = isPaid(c) && !existingEnrollment && c.creator_id !== user.id;
+      const outsider = !existingEnrollment && c.creator_id !== user.id;
+      const isClosed = outsider && !!c.archived_at;
+      const mustBuy = isPaid(c) && outsider && !isClosed;
       setNeedsPurchase(mustBuy);
+      setClosed(isClosed);
+      // Outline only: titles of what's inside, no content.
+      const outlineOnly = mustBuy || isClosed;
 
       const [mods, lp, quizzes, cards, asg, subs] = await Promise.all([
-        mustBuy ? fetchCourseOutline(courseId) : fetchModulesWithLessons(courseId),
-        mustBuy ? Promise.resolve([] as LessonProgress[]) : fetchLessonProgress(user.id, courseId),
+        outlineOnly ? fetchCourseOutline(courseId) : fetchModulesWithLessons(courseId),
+        outlineOnly ? Promise.resolve([] as LessonProgress[]) : fetchLessonProgress(user.id, courseId),
         // Optional: the course still works if quizzes can't be loaded.
-        mustBuy
+        outlineOnly
           ? new Map<string, QuizStatus>()
           : fetchCourseQuizStatus(courseId).catch(() => new Map<string, QuizStatus>()),
-        mustBuy
+        outlineOnly
           ? new Map<string, ModuleFlashcardStats>()
           : fetchFlashcardStats(courseId).catch(() => new Map<string, ModuleFlashcardStats>()),
-        mustBuy ? new Map<string, Assignment>() : fetchCourseAssignments(courseId).catch(() => new Map<string, Assignment>()),
-        mustBuy ? new Map<string, Submission>() : fetchMySubmissions(courseId, user.id).catch(() => new Map<string, Submission>()),
+        outlineOnly ? new Map<string, Assignment>() : fetchCourseAssignments(courseId).catch(() => new Map<string, Assignment>()),
+        outlineOnly ? new Map<string, Submission>() : fetchMySubmissions(courseId, user.id).catch(() => new Map<string, Submission>()),
       ]);
       setQuizStatus(quizzes);
       setCardStats(cards);
@@ -124,7 +131,7 @@ export function CoursePage({
       // a paid course is joined by paying.
       const activeEnrollment =
         existingEnrollment ??
-        (c.creator_id === user.id || mustBuy ? null : await createEnrollment(user.id, courseId));
+        (c.creator_id === user.id || outlineOnly ? null : await createEnrollment(user.id, courseId));
       setEnrollment(activeEnrollment);
 
       setModules(mods);
@@ -298,7 +305,14 @@ export function CoursePage({
               {t('buy.success')}
             </p>
           )}
-          {needsPurchase && user ? (
+          {course.archived_at && enrollment && (
+            <p className="mt-4 rounded-xl bg-slate-100 px-3 py-2.5 text-xs text-slate-600">{t('course.archivedNote')}</p>
+          )}
+          {closed ? (
+            <p role="status" className="mt-4 rounded-xl bg-amber-50 px-3 py-3 text-sm font-semibold text-amber-900">
+              {t('course.archivedClosed')}
+            </p>
+          ) : needsPurchase && user ? (
             <CoursePurchase
               courseId={course.id}
               userId={user.id}
@@ -415,7 +429,7 @@ export function CoursePage({
             const expanded = expandedModules.has(module.id);
             const moduleCompleted = module.lessons.filter((l) => completedSet.has(l.id)).length;
             const moduleTotal = module.lessons.length;
-            const isLocked = needsPurchase || locked.has(module.id);
+            const isLocked = needsPurchase || closed || locked.has(module.id);
             const quiz = quizStatus.get(module.id);
 
             return (
@@ -434,7 +448,9 @@ export function CoursePage({
                   <div className="flex-1 min-w-0">
                     <h3 dir="auto" className={`font-semibold truncate text-left rtl:text-right ${isLocked ? 'text-slate-500' : 'text-slate-900'}`}>{module.title}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {needsPurchase
+                      {closed
+                        ? t('common.lessonsCount', { n: moduleTotal })
+                        : needsPurchase
                         ? `${t('common.lessonsCount', { n: moduleTotal })} · ${t('buy.forBuyers')}`
                         : isLocked
                           ? t('course.moduleLocked')

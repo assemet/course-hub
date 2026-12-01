@@ -9,6 +9,7 @@ export async function fetchPublishedCourses(): Promise<Course[]> {
     .from('courses')
     .select('*')
     .eq('status', 'published')
+    .is('archived_at', null)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data as Course[];
@@ -281,6 +282,30 @@ export async function fetchCreatorName(creatorId: string): Promise<string> {
     .maybeSingle();
   if (error || !data) return '';
   return (data as { first_name: string; username: string | null }).first_name;
+}
+
+/** Thrown by deleteCourse while people other than the creator are enrolled or have paid. */
+export class CourseHasStudentsError extends Error {
+  constructor(public students: number) {
+    super('has_students');
+  }
+}
+
+/** Deletes one of the creator's courses with everything in it (delete_course, migration 020). */
+export async function deleteCourse(courseId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_course', { p_course_id: courseId });
+  if (error) {
+    if (error.message === 'has_students') throw new CourseHasStudentsError(Number(error.details) || 1);
+    throw error;
+  }
+}
+
+/** Archives or restores a course; returns the new archived_at. */
+export async function setCourseArchived(courseId: string, archived: boolean): Promise<string | null> {
+  const archived_at = archived ? new Date().toISOString() : null;
+  const { error } = await supabase.from('courses').update({ archived_at }).eq('id', courseId);
+  if (error) throw error;
+  return archived_at;
 }
 
 export async function countEnrollmentsForCourse(courseId: string): Promise<number> {
