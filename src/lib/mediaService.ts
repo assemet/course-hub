@@ -4,8 +4,8 @@ import { getTelegramInitData } from './telegram';
  * Talks to the `lesson-media` Edge Function, which holds the bot token and
  * checks that the caller may see the lesson.
  */
-async function callLessonMedia(lessonId: string, action: 'view' | 'send'): Promise<Response> {
-  return callMediaFunction({ lesson_id: lessonId, action });
+async function callLessonMedia(lessonId: string, action: 'view' | 'send', extra: Record<string, string> = {}): Promise<Response> {
+  return callMediaFunction({ lesson_id: lessonId, action, ...extra });
 }
 
 async function callMediaFunction(params: Record<string, string>, fn = 'lesson-media'): Promise<Response> {
@@ -54,10 +54,13 @@ export function loadQuestionImage(questionId: string, imageFileId: string): Prom
 
 export type SendResult = 'sent' | 'chat_unavailable' | 'failed';
 
-/** Asks the bot to send the lesson's file to the user's own Telegram chat. */
-export async function sendLessonMediaToChat(lessonId: string): Promise<SendResult> {
+/**
+ * Asks the bot to send the lesson's file to the user's own Telegram chat, with
+ * buttons under it ("I finished", "Back to the lesson") in the app's language.
+ */
+export async function sendLessonMediaToChat(lessonId: string, lang: string): Promise<SendResult> {
   try {
-    const response = await callLessonMedia(lessonId, 'send');
+    const response = await callLessonMedia(lessonId, 'send', { lang });
     if (response.ok) return 'sent';
     return (await errorCode(response)) === 'chat_unavailable' ? 'chat_unavailable' : 'failed';
   } catch {

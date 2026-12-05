@@ -80,6 +80,16 @@ function AppContent() {
           { name: 'lesson', courseId, lessonId, focusQuestions: true },
         ]);
       });
+    } else if (target && 'lessonId' in target) {
+      // Back from a lesson file in the chat: the lesson, with its course underneath.
+      const lessonId = target.lessonId;
+      fetchLessonCourseId(lessonId).then((courseId) => {
+        if (!courseId) return;
+        setScreenStack([
+          { name: 'course', courseId },
+          { name: 'lesson', courseId, lessonId },
+        ]);
+      });
     } else if (target && 'submissionsInbox' in target) {
       setScreenStack([{ name: 'submissions' }]);
     } else if (target) {

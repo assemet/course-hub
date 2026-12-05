@@ -36,13 +36,14 @@ type SendState = 'idle' | 'sending' | 'sent' | 'needs_access' | 'failed';
 
 /** Sends the file to the user's chat with the bot, asking for permission if needed. */
 function useSendToChat(lessonId: string) {
+  const { lang } = useI18n();
   const [state, setState] = useState<SendState>('idle');
 
   const send = async () => {
     setState('sending');
-    let result = await sendLessonMediaToChat(lessonId);
+    let result = await sendLessonMediaToChat(lessonId, lang);
     if (result === 'chat_unavailable' && (await requestBotWriteAccess())) {
-      result = await sendLessonMediaToChat(lessonId);
+      result = await sendLessonMediaToChat(lessonId, lang);
     }
     if (result === 'sent') {
       hapticFeedback('success');

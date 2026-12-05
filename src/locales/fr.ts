@@ -160,7 +160,7 @@ const fr: Dictionary = {
   'lesson.guide.audio2': 'Écoutez-le dans votre chat avec le bot, à la vitesse de votre choix.',
   'lesson.guide.file1': 'Appuyez sur le bouton ci-dessus : le bot vous envoie le fichier.',
   'lesson.guide.file2': 'Ouvrez-le dans votre chat avec le bot et lisez-le là.',
-  'lesson.guide.done': 'Revenez ici et appuyez sur « {button} » pour que votre progression soit prise en compte.',
+  'lesson.guide.done': 'Une fois terminé, appuyez sur « ✅ J\'ai terminé la leçon » sous le fichier dans le chat, ou revenez ici et appuyez sur « {button} ».',
   'lesson.creatorHint': 'Les élèves voient cette leçon sans explication écrite. Ajoutez un court résumé ou les points clés dans l’éditeur du cours pour la rendre plus claire.',
   'lesson.upNext': 'À suivre',
   // lesson questions

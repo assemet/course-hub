@@ -41,6 +41,8 @@ export type DeepLinkTarget =
   | { courseId: string }
   | { certificateCode: string }
   | { questionLessonId: string }
+  /** l_<lesson id>: from the buttons under a lesson file the bot sent; opens the lesson. */
+  | { lessonId: string }
   /** "asg": from a bot message about a new assignment answer; opens the review inbox. */
   | { submissionsInbox: true };
 
@@ -54,6 +56,8 @@ export function parseStartAppParam(startApp: string | null): DeepLinkTarget | nu
   // q_<lesson id>: from a bot message about a question; opens the lesson's questions.
   const question = startApp.match(/^q_([0-9a-fA-F-]{36})$/);
   if (question) return { questionLessonId: question[1].toLowerCase() };
+  const lesson = startApp.match(/^l_([0-9a-fA-F-]{36})$/);
+  if (lesson) return { lessonId: lesson[1].toLowerCase() };
   if (startApp === 'asg') return { submissionsInbox: true };
   return null;
 }

@@ -160,7 +160,7 @@ const es: Dictionary = {
   'lesson.guide.audio2': 'Escúchala en tu chat con el bot, a la velocidad que prefieras.',
   'lesson.guide.file1': 'Toca el botón de arriba: el bot te envía el archivo.',
   'lesson.guide.file2': 'Ábrelo en tu chat con el bot y léelo allí.',
-  'lesson.guide.done': 'Vuelve aquí y toca «{button}» para que cuente tu progreso.',
+  'lesson.guide.done': 'Al terminar, toca «✅ Terminé la lección» debajo del archivo en el chat, o vuelve aquí y toca «{button}».',
   'lesson.creatorHint': 'Los estudiantes ven esta lección sin explicación escrita. Añade un resumen corto o los puntos clave en el editor del curso para que quede más clara.',
   'lesson.upNext': 'A continuación',
   // lesson questions

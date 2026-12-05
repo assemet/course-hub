@@ -183,3 +183,21 @@ export function openTelegramLink(url: string): void {
     openExternalLink(safe);
   }
 }
+
+/**
+ * Calls `cb` when the user comes back to the Mini App (e.g. from the chat with
+ * the bot, where they may have marked a lesson as finished). Returns a cleanup.
+ */
+export function onAppResume(cb: () => void): () => void {
+  const tg = getTelegramWebApp();
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') cb();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  // Bot API 8.0+: the Mini App was brought back from minimized.
+  tg?.onEvent?.('activated', cb);
+  return () => {
+    document.removeEventListener('visibilitychange', onVisible);
+    tg?.offEvent?.('activated', cb);
+  };
+}

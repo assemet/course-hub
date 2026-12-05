@@ -160,7 +160,7 @@ const en = {
   'lesson.guide.audio2': 'Listen to it in your chat with the bot, at the speed you like.',
   'lesson.guide.file1': 'Tap the button above: the bot sends you the file.',
   'lesson.guide.file2': 'Open it in your chat with the bot and read it there.',
-  'lesson.guide.done': 'Come back here and tap "{button}" so your progress counts.',
+  'lesson.guide.done': 'When you finish, tap "✅ I finished the lesson" under the file in the chat, or come back here and tap "{button}".',
   'lesson.creatorHint': 'Students see this lesson with no written explanation. Add a short summary or key points in the course editor to make it clearer.',
   'lesson.upNext': 'Up next',
   // lesson questions

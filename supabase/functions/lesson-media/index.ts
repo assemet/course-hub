@@ -9,7 +9,10 @@
 //                   attached to a quiz question.
 //   action "send":  the bot sends the file to the caller's own Telegram chat.
 //                   Works for any type and size, including videos, and for
-//                   files that came from private channels.
+//                   files that came from private channels. Lesson files get
+//                   buttons under them ("I finished", "Back to the lesson",
+//                   then "Next lesson"; see _shared/lessonFlow.ts), labelled in
+//                   `lang` (the app's language) when given.
 //
 // Assignments: `submission_id` (the answer's file: view for images and audio,
 // thumb, send) and `upload_id` (a student's own upload: view, thumb).
@@ -20,10 +23,11 @@
 // read it. Any future rule (e.g. paid lessons) applies here automatically.
 //
 // Required secrets: TELEGRAM_BOT_TOKEN, APP_JWT_SECRET (same as auth-telegram).
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, json, signJwt, verifyInitData } from "../_shared/telegram.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { corsHeaders, getBotUsername, json, signJwt, verifyInitData } from "../_shared/telegram.ts";
+import { SEND_METHOD, botApi, botLang, sendLessonFile, type BotLang, type FileKind } from "../_shared/lessonFlow.ts";
 
-type FileKind = "photo" | "video" | "video_note" | "animation" | "document" | "audio" | "voice";
+const BOT_LANGS: BotLang[] = ["ar", "en", "ru", "es", "pt", "fr"];
 
 interface LessonMedia {
   title: string;
@@ -36,36 +40,10 @@ interface LessonMedia {
   media_thumb_file_id: string | null;
 }
 
-/** Bot API method and its file parameter for each kind of file_id. */
-const SEND_METHOD: Record<FileKind, [method: string, field: string]> = {
-  photo: ["sendPhoto", "photo"],
-  video: ["sendVideo", "video"],
-  video_note: ["sendVideoNote", "video_note"],
-  animation: ["sendAnimation", "animation"],
-  document: ["sendDocument", "document"],
-  audio: ["sendAudio", "audio"],
-  voice: ["sendVoice", "voice"],
-};
-
 const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024; // Bot API getFile limit
 
 type Action = "view" | "thumb" | "send";
 
-/**
- * Whether the lesson's course protects its files. Read with the caller's own
- * permissions (they can already see the lesson, so they can see its course).
- * Fails closed: if the setting can't be read, the file is sent protected.
- */
-async function courseProtectsContent(client: SupabaseClient, moduleId: string): Promise<boolean> {
-  const { data: mod } = await client.from("modules").select("course_id").eq("id", moduleId).maybeSingle();
-  if (!mod?.course_id) return true;
-  const { data: course } = await client
-    .from("courses")
-    .select("protect_content")
-    .eq("id", mod.course_id)
-    .maybeSingle();
-  return course?.protect_content !== false;
-}
 const ACTIONS: Action[] = ["view", "thumb", "send"];
 
 /** Streams a Telegram file (<= 20 MB) back as an image response. */
@@ -105,16 +83,6 @@ function viewResponse(botToken: string, mediaType: string, fileId: string, mimeT
   return Promise.resolve(json({ error: "not_viewable" }, 400));
 }
 
-async function botApi(botToken: string, method: string, params: Record<string, unknown>) {
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
-  const data = await res.json().catch(() => ({}));
-  return { status: res.status, ok: data?.ok === true, result: data?.result, description: data?.description as string | undefined };
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -138,6 +106,7 @@ Deno.serve(async (req: Request) => {
     const submissionId = typeof body?.submission_id === "string" ? body.submission_id : "";
     const uploadId = typeof body?.upload_id === "string" ? body.upload_id : "";
     const action: Action | null = ACTIONS.includes(body?.action) ? body.action : null;
+    const appLang: BotLang | null = BOT_LANGS.includes(body?.lang) ? body.lang : null;
     if (!action || (!lessonId && !importId && !questionId && !submissionId && !uploadId)) {
       return json({ error: "lesson_id (or import_id, question_id, submission_id, upload_id) and action are required" }, 400);
     }
@@ -248,21 +217,16 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "send") {
-      const [method, field] = SEND_METHOD[lesson.media_kind];
-      const params: Record<string, unknown> = {
-        chat_id: tgUser.id,
-        [field]: lesson.media_file_id,
-        // Like a channel with "Restrict Saving Content": no forwarding or saving.
-        protect_content: await courseProtectsContent(asUser, lesson.module_id),
-      };
-      // Video notes cannot have captions; everything else gets the lesson title.
-      if (lesson.media_kind !== "video_note") params.caption = lesson.title.slice(0, 1024);
-
-      const sent = await botApi(botToken, method, params);
-      if (sent.ok) return json({ sent: true });
-      // 403: the user never started the bot or blocked it.
-      if (sent.status === 403) return json({ error: "chat_unavailable" }, 409);
-      console.error("lesson-media send failed:", sent.status, sent.description);
+      const outcome = await sendLessonFile(
+        botToken,
+        asUser,
+        tgUser.id,
+        { id: lessonId, title: lesson.title, module_id: lesson.module_id, media_kind: lesson.media_kind, media_file_id: lesson.media_file_id },
+        appLang ?? botLang(tgUser.language_code),
+        await getBotUsername(botToken),
+      );
+      if (outcome === "sent") return json({ sent: true });
+      if (outcome === "chat_unavailable") return json({ error: "chat_unavailable" }, 409);
       return json({ error: "file_unavailable" }, 502);
     }
 

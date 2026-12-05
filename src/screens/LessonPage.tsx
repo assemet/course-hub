@@ -21,7 +21,7 @@ import {
   updateLastLesson,
   getAllLessonsOrdered,
 } from '@/lib/courseService';
-import { openTelegramLink, openExternalLink, hapticFeedback } from '@/lib/telegram';
+import { openTelegramLink, openExternalLink, hapticFeedback, onAppResume } from '@/lib/telegram';
 import { useI18n, type TKey } from '@/lib/i18n';
 import { errorMessage } from '@/lib/errors';
 import type { Course, Lesson, Resource, ModuleWithLessons } from '@/lib/types';
@@ -124,6 +124,20 @@ export function LessonPage({
   useEffect(() => {
     load();
   }, [load]);
+
+  // Back from the chat, where the student may have pressed "I finished" under the file.
+  useEffect(() => {
+    if (!user) return;
+    return onAppResume(() => {
+      fetchLessonProgress(user.id, courseId)
+        .then((lp) => {
+          const done = new Set(lp.filter((p) => p.completed).map((p) => p.lesson_id));
+          setCompletedSet(done);
+          setCompleted(done.has(lessonId));
+        })
+        .catch(() => {});
+    });
+  }, [user, courseId, lessonId]);
 
   const allLessons = getAllLessonsOrdered(modules);
   const currentIndex = allLessons.findIndex((l) => l.id === lessonId);

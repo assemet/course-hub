@@ -105,6 +105,26 @@ then `supabase functions deploy question-notify` and
   `public/fonts/OFL.txt`), not Google Fonts; the Arabic weights the first screen
   uses are preloaded in `index.html`.
 
+## Studying from the chat (buttons under lesson files)
+
+When the bot sends a lesson file to a student (`lesson-media`, action `send`),
+it puts buttons under it, in the app's language:
+
+1. **✅ I finished the lesson** marks it complete (same as the app's button) and
+   is replaced by **▶️ Next lesson**.
+2. **▶️ Next lesson** sends the next file right in the chat when it's in the
+   same module and has a file. Otherwise (a new module, which may be locked
+   behind a quiz; a lesson without a file) it opens that lesson in the app. After
+   the last lesson it becomes **Continue in the app** (quiz, certificate).
+3. **↩️ Back to the lesson** opens the Mini App on that lesson
+   (`startapp=l_<lesson id>`).
+
+The presses arrive at `telegram-webhook` as `callback_query` updates and are
+handled as the student (a short-lived JWT, so RLS applies as in the app). The
+webhook needs the `TELEGRAM_BOT_TOKEN` and `APP_JWT_SECRET` secrets for this
+(already set for `lesson-media`). The lesson page refreshes its progress when the
+student comes back to the app.
+
 ## Lesson previews
 
 Lesson lists (course page and editor) show each lesson's Telegram preview: a
@@ -353,8 +373,9 @@ the course was free keep their access).
   `supabase secrets set PAYMENT_SUPPORT_CONTACT=@YourSupportUsername`
 - The webhook must receive `pre_checkout_query` updates. If you ever set
   `allowed_updates` on the webhook, include `message`, `pre_checkout_query`,
-  `my_chat_member`, `channel_post` and `edited_channel_post` (the last three
-  are for content channels, below).
+  `callback_query` (buttons under lesson files), `my_chat_member`,
+  `channel_post` and `edited_channel_post` (the last three are for content
+  channels, below).
 
 Refunds: call the Bot API with the charge id from `course_purchases`
 (the webhook then removes the student's access):

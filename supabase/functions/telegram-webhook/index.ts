@@ -3,7 +3,9 @@
 // link a channel by adding the bot as its admin: new posts there are imported
 // the same way. Media a student
 // sends is kept as an upload they can attach to an assignment. Also handles
-// payments for paid courses (payments.ts) and plan subscriptions (plans.ts).
+// payments for paid courses (payments.ts) and plan subscriptions (plans.ts),
+// and the buttons under lesson files the bot sent (lessons.ts; these need
+// TELEGRAM_BOT_TOKEN and APP_JWT_SECRET, like lesson-media).
 //
 // Replies are sent by returning a Bot API method in the webhook response body.
 // The bot token is only used (if set) to tell creators about new sales.
@@ -20,6 +22,8 @@ import {
   type PaymentInfo, type PreCheckoutQuery,
 } from "./payments.ts";
 import { PLAN_PAYLOAD, handlePlanPayment, handlePlanPreCheckout, handlePlanRefund } from "./plans.ts";
+import { handleLessonCallback, type CallbackQuery } from "./lessons.ts";
+import { LESSON_CALLBACK } from "../_shared/lessonFlow.ts";
 
 type MediaType = "video" | "pdf" | "text" | "link" | "image" | "file" | "audio";
 type FileKind = "photo" | "video" | "video_note" | "animation" | "document" | "audio" | "voice";
@@ -367,6 +371,22 @@ Deno.serve(async (req: Request) => {
       const plan = PLAN_PAYLOAD.exec(q.invoice_payload ?? "");
       if (plan) return await handlePlanPreCheckout(q, plan[1], db());
       return await handlePreCheckout(q, db());
+    }
+
+    // Buttons under lesson files ("I finished", "Next lesson").
+    if (body?.callback_query) {
+      const cq = body.callback_query as CallbackQuery;
+      const m = LESSON_CALLBACK.exec(cq.data ?? "");
+      const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+      const jwtSecret = Deno.env.get("APP_JWT_SECRET");
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+      if (!m || !botToken || !jwtSecret || !anonKey) {
+        if (m) console.error("telegram-webhook: lesson buttons need TELEGRAM_BOT_TOKEN and APP_JWT_SECRET");
+        return json({ method: "answerCallbackQuery", callback_query_id: cq.id });
+      }
+      return await handleLessonCallback(cq, m[1] as "d" | "n", m[2].toLowerCase(), db(), {
+        botToken, jwtSecret, supabaseUrl, anonKey,
+      });
     }
 
     // Content channels.
