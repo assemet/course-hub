@@ -29,12 +29,23 @@ export function botHandle(): string {
   return name ? `@${name}` : '';
 }
 
+/**
+ * The Mini App's short name in @BotFather (t.me/<bot>/<name>).
+ * VITE_MINI_APP_SHORT_NAME overrides it; keep it the same as the
+ * MINI_APP_SHORT_NAME secret of the Edge Functions.
+ */
+const MINI_APP_SHORT_NAME = (import.meta.env.VITE_MINI_APP_SHORT_NAME as string | undefined) || 'course';
+
+function miniAppLink(startParam: string): string {
+  return `https://t.me/${botUsername()}/${MINI_APP_SHORT_NAME}?startapp=${startParam}`;
+}
+
 export function buildCourseDeepLink(courseId: string): string {
-  return `https://t.me/${botUsername()}/app?startapp=course_${courseId}`;
+  return miniAppLink(`course_${courseId}`);
 }
 
 export function buildCertificateVerifyLink(code: string): string {
-  return `https://t.me/${botUsername()}/app?startapp=cert_${code}`;
+  return miniAppLink(`cert_${code}`);
 }
 
 export type DeepLinkTarget =

@@ -210,7 +210,7 @@ questions (2-6 answers), optional explanation, pass mark per quiz (default 70%).
 10-character verification code; the student confirms the name first (fixed
 afterwards). The image is drawn in the app (`renderCertificate`, Arabic or
 English) and `certificate-send` has the bot send it to the student with a
-*Verify* button. The link `t.me/<bot>/app?startapp=cert_<CODE>` opens the
+*Verify* button. The link `t.me/<bot>/<app>?startapp=cert_<CODE>` opens the
 verification screen (`verify_certificate()`). The image is only a picture; the
 code is what proves a certificate.
 

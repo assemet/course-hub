@@ -8,7 +8,7 @@
 //
 // multipart/form-data: init_data, certificate_id, image (PNG or JPEG, <= 5 MB)
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, getBotUsername, json, verifyInitData } from "../_shared/telegram.ts";
+import { corsHeaders, getBotUsername, json, verifyInitData, miniAppLink } from "../_shared/telegram.ts";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
       out.append("reply_markup", JSON.stringify({
         inline_keyboard: [[{
           text: lang === "ar" ? "✅ التحقق من الشهادة" : "✅ Verify certificate",
-          url: `https://t.me/${username}/app?startapp=cert_${cert.code}`,
+          url: miniAppLink(username, `cert_${cert.code}`),
         }]],
       }));
     }

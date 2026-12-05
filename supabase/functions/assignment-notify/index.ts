@@ -11,7 +11,7 @@
 // submission/review. Names, titles and texts come from the database, never
 // from the request.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, getBotUsername, json, verifyInitData } from "../_shared/telegram.ts";
+import { corsHeaders, getBotUsername, json, verifyInitData, miniAppLink } from "../_shared/telegram.ts";
 
 type Lang = "ar" | "en";
 type Event = "submitted" | "reviewed";
@@ -140,7 +140,7 @@ Deno.serve(async (req: Request) => {
     const username = await getBotUsername(botToken);
     const startApp = event === "submitted" ? "asg" : `course_${s.course_id}`;
     const replyMarkup = username
-      ? { inline_keyboard: [[{ text: buttonLabel[event][lang], url: `https://t.me/${username}/app?startapp=${startApp}` }]] }
+      ? { inline_keyboard: [[{ text: buttonLabel[event][lang], url: miniAppLink(username, startApp) }]] }
       : undefined;
 
     // No parse_mode: answers, feedback and titles are user-written text.

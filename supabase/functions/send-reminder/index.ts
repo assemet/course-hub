@@ -5,7 +5,7 @@
 // must be enrolled in it. The target chat id and course title come from the
 // database, never from the request.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, getBotUsername, json, verifyInitData } from "../_shared/telegram.ts";
+import { corsHeaders, getBotUsername, json, verifyInitData, miniAppLink } from "../_shared/telegram.ts";
 
 const MIN_HOURS_BETWEEN_REMINDERS = 24;
 
@@ -124,7 +124,7 @@ Deno.serve(async (req: Request) => {
 
     const username = await getBotUsername(botToken);
     const replyMarkup = username
-      ? { inline_keyboard: [[{ text: buttonLabel[lang], url: `https://t.me/${username}/app?startapp=course_${courseId}` }]] }
+      ? { inline_keyboard: [[{ text: buttonLabel[lang], url: miniAppLink(username, `course_${courseId}`) }]] }
       : undefined;
 
     // No parse_mode: the course and lesson titles are user-controlled text.

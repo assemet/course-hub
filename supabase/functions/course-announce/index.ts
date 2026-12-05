@@ -8,7 +8,7 @@
 // course page), then sent in batches under Telegram's rate limit.
 
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, getBotUsername, json, verifyInitData } from "../_shared/telegram.ts";
+import { corsHeaders, getBotUsername, json, verifyInitData, miniAppLink } from "../_shared/telegram.ts";
 
 type Lang = "ar" | "en";
 
@@ -110,7 +110,7 @@ Deno.serve(async (req: Request) => {
         // No parse_mode: the announcement is the creator's own text.
         text: announcementText(lang, title, text),
         reply_markup: username
-          ? { inline_keyboard: [[{ text: buttonLabel[lang], url: `https://t.me/${username}/app?startapp=course_${courseId}` }]] }
+          ? { inline_keyboard: [[{ text: buttonLabel[lang], url: miniAppLink(username, `course_${courseId}`) }]] }
           : undefined,
       };
       let r = await send(botToken, params);

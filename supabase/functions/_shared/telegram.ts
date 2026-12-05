@@ -118,3 +118,14 @@ export async function getBotUsername(botToken: string): Promise<string | null> {
   cachedBotUsername = typeof data?.result?.username === "string" ? data.result.username : null;
   return cachedBotUsername;
 }
+
+/**
+ * The Mini App's short name in @BotFather (the last part of t.me/<bot>/<name>).
+ * Set MINI_APP_SHORT_NAME if yours differs.
+ */
+export const MINI_APP_SHORT_NAME = Deno.env.get("MINI_APP_SHORT_NAME") || "course";
+
+/** Link that opens the Mini App with a start parameter (read by the app's deep links). */
+export function miniAppLink(botUsername: string, startParam: string): string {
+  return `https://t.me/${botUsername}/${MINI_APP_SHORT_NAME}?startapp=${startParam}`;
+}

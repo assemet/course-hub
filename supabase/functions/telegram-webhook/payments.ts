@@ -6,7 +6,7 @@
 // - successful_payment: record it and enroll the payer (idempotent).
 // - refunded_payment: mark it refunded and remove access.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.4";
-import { getBotUsername, json } from "../_shared/telegram.ts";
+import { getBotUsername, json, miniAppLink } from "../_shared/telegram.ts";
 
 export type Lang = "ar" | "en";
 
@@ -183,7 +183,7 @@ export async function handleSuccessfulPayment(
     chat_id: chatId,
     text: T.paid[lang](result.course_title),
     ...(username && result.course_id
-      ? { reply_markup: { inline_keyboard: [[{ text: T.openCourse[lang], url: `https://t.me/${username}/app?startapp=course_${result.course_id}` }]] } }
+      ? { reply_markup: { inline_keyboard: [[{ text: T.openCourse[lang], url: miniAppLink(username, `course_${result.course_id}`) }]] } }
       : {}),
   });
 }

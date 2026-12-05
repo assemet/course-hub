@@ -9,7 +9,7 @@
 // Chat ids, names and texts come from the database, never from the request.
 
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { corsHeaders, getBotUsername, json, verifyInitData } from "../_shared/telegram.ts";
+import { corsHeaders, getBotUsername, json, verifyInitData, miniAppLink } from "../_shared/telegram.ts";
 
 type Lang = "ar" | "en";
 type Event = "asked" | "answered";
@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
     const username = await getBotUsername(botToken);
     // q_<lesson id> opens the lesson (and its questions) in the Mini App.
     const replyMarkup = username
-      ? { inline_keyboard: [[{ text: buttonLabel[event][lang], url: `https://t.me/${username}/app?startapp=q_${q.lesson_id}` }]] }
+      ? { inline_keyboard: [[{ text: buttonLabel[event][lang], url: miniAppLink(username, `q_${q.lesson_id}`) }]] }
       : undefined;
 
     // No parse_mode: questions, answers and titles are user-written text.

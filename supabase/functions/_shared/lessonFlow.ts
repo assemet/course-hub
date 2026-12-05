@@ -15,6 +15,7 @@
 // Used by lesson-media (the "send" action) and telegram-webhook (the buttons).
 // `client` must read as the student (a JWT for them), so RLS decides access.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.57.4";
+import { miniAppLink } from "./telegram.ts";
 
 export type FileKind = "photo" | "video" | "video_note" | "animation" | "document" | "audio" | "voice";
 
@@ -100,7 +101,7 @@ export async function botApi(botToken: string, method: string, params: Record<st
 
 /** Opens the lesson in the Mini App (handled by the app's `l_<id>` deep link). */
 export function lessonAppLink(botUsername: string, lessonId: string): string {
-  return `https://t.me/${botUsername}/app?startapp=l_${lessonId}`;
+  return miniAppLink(botUsername, `l_${lessonId}`);
 }
 
 interface InlineButton {
